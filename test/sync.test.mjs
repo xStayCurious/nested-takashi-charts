@@ -82,8 +82,8 @@ test('several paths: each device can work on its own',async()=>{
  assert.match([...io.fs.values()].map(f=>f.text).join(),/\+ Path: Egyptian \{feeling: reaching\}\n    1\. a0/);
 });
 test('the older progress marks become feelings',()=>{
- const c=Object.values(load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n## Piano {stage: just an idea}\n- a {Stage: Part of my life}\n- b {feeling: reaching}'}]).charts)[0].cells;
- assert.deepEqual([c.p0,c.a00,c.a01],[{t:'Piano',s:1},{t:'a',s:3},{t:'b',s:2}]);
+ const c=Object.values(load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n## Piano {stage: just an idea}\n- a {Stage: Part of my life}\n- b {feeling: reaching}\n- c {feeling: Needs care}\n- d {feeling: curious}\n- e {feeling: resting}'}]).charts)[0].cells;
+ assert.deepEqual([c.p0,c.a00,c.a01,c.a02,c.a03,c.a04],[{t:'Piano',s:1},{t:'a',s:3},{t:'b',s:2},{t:'c',s:4},{t:'d',s:5},{t:'e',s:6}]);
 });
 test('a list written by hand is read, and stray lines still become notes',()=>{
  const s=load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n+ List\n  - top\n\n## One\n- a\n  + list\n    * first\n\n      > why\n    - second\n  > about a\n  + Path\n    1. go {here}\n    2) on\nstray\n- b'}]);
@@ -177,7 +177,7 @@ test('random edits on three devices always converge',async()=>{
     case 1:if(ids.length>2)delete S.charts[id];setS(normalise(S));break;
     case 2:if(S.charts[id].parent)await relink(id,['none','goal'][rnd(2)]);break;
     case 3:S.inbox.push({id:'t'+ ++n,t:'thought '+n});break;
-    default:put(id,k,rnd(5)?{s:rnd(4),t:['same','Same','other'][rnd(3)]+rnd(4),n:rnd(3)?'':'note '+n++,h:'h'+(1+rnd(4))}:{});
+    default:put(id,k,rnd(5)?{s:rnd(7),t:['same','Same','other'][rnd(3)]+rnd(4),n:rnd(3)?'':'note '+n++,h:'h'+(1+rnd(4))}:{});
    }
    d.s=S;if(rnd(2))await sync(io,d);
   }

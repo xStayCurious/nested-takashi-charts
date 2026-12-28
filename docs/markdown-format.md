@@ -40,7 +40,7 @@ link: 3x3
 | `+ Path: Name` | Starts a path for the line above. A square can have several; the name is optional. `{here}` marks the current stage |
 | `{Name}` | Horizon. An unknown name creates a new one |
 | `{#2e7d3e}` | Colour |
-| `{feeling: reaching}` | How you feel about a square or path: `calling me`, `reaching` or `at home`. The older `{stage: …}` is still read |
+| `{feeling: reaching}` | How you feel about a square or path: `curious`, `calling me`, `reaching`, `at home`, `needs care` or `resting`. The older `{stage: …}` is still read |
 | `-> [[File]]` | The chart opened from this square. Written for reading; the nested file's own details decide |
 | `(empty)` | A blank square that holds its place. Blanks at the end are left out |
 

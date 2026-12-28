@@ -69,10 +69,15 @@ const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do=
 const shares=x=>{const from=text(x.parent.c,x.parent.k)||'an empty square';
  return{none:`Separate from “${from}”. Edits stay here.`,goal:`The centre square is shared with “${from}”.`,block:`The centre 3×3 is shared with “${from}” in the parent. Edit either one.`}[x.link]};
 
-/* The three feelings: an open ring that wants filling, an arrow on its way, and a full, settled circle. */
-const FEEL=['',svg('<circle cx="12" cy="12" r="6.5" stroke-width="2.8"/>'),svg('<path d="M12 19V6M6.5 11.500L12 6l5.500 5.500" stroke-width="2.8"/>').replace(/\.500/g,'.5'),svg('<circle cx="12" cy="12" r="7" fill="currentColor"/>')];
+/* An open ring that wants filling, an arrow on its way, a full and settled circle, a heart, a question and a moon.
+   They are stored by number, so new ones go at the end; ORDER is how they are offered. */
+const ORDER=[5,1,2,3,4,6];
+const FEEL=['',svg('<circle cx="12" cy="12" r="6.5" stroke-width="2.8"/>'),svg('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" stroke-width="2.8"/>'),svg('<circle cx="12" cy="12" r="7" fill="currentColor"/>'),
+ svg('<path d="M12 19.5L5 12.6a4.3 4.3 0 0 1 6.1-6.1l.9.9.9-.9a4.3 4.3 0 0 1 6.1 6.1z" stroke-width="2.5"/>'),
+ svg('<path d="M8 8.7a4 4 0 1 1 5.8 3.6c-1.2.6-1.8 1.3-1.8 2.7M12 19.4v.1" stroke-width="2.8"/>'),
+ svg('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor"/>')];
 const feelMark=n=>n?`<em class="feel" title="${FEELINGS[n]}">${FEEL[n]}</em>`:'';
-const feelRow=(act,on,what)=>`<div class="feels" role="group" aria-label="How you feel about ${esc(what)}">${[1,2,3].map(n=>`<button data-do="${act}" data-v="${n}" aria-pressed="${on===n}">${FEEL[n]}${FEELINGS[n]}</button>`).join('')}</div>`;
+const feelRow=(act,on,what)=>`<div class="feels" role="group" aria-label="How you feel about ${esc(what)}">${ORDER.map(n=>`<button data-do="${act}" data-v="${n}" aria-pressed="${on===n}">${FEEL[n]}${FEELINGS[n]}</button>`).join('')}</div>`;
 function square(pos){
  const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length;
  const cls=['sq',k[0],(v.t||'').length>24&&'long',!v.t&&'empty',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',v.s&&'f'+v.s,pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
@@ -139,7 +144,7 @@ function drawList(){
 function felt(n){return matches(v=>v.s===n||(v.w||[]).some(p=>p.f===n)).flatMap(([c,k,v])=>[...(v.s===n?[[c,k,v.t]]:[]),...(v.w||[]).flatMap((p,i)=>p.f===n?[[c,k,p.t||'Path '+(i+1),i,v.t]]:[])])}
 function drawCalling(){
  const part=(n,say,none)=>{const r=felt(n);return`<section class="felt"><h2>${FEEL[n]}${FEELINGS[n]}</h2><p class="mute">${r.length?say:none}</p>${r.map(([c,k,t,i,of])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}" ${i===undefined?'':`data-n="${i}"`}><span class="dot"></span><span>${esc(t||'(no title)')}</span><small>${esc(i===undefined?k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c):'Path in '+(of||'a square'))}</small></button>`).join('')}</section>`};
- return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}</div>`}
+ return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}${felt(5).length?part(5,'Things you keep wondering about.'):''}${felt(4).length?part(4,'Things that matter and could be better than they are.'):''}</div>`}
 /* ---------- Lists and paths ---------- */
 let draft='',openNotes=new Set();
 const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>');

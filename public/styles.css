@@ -294,3 +294,13 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 .navic{display:flex;margin-left:-4px;margin-right:-4px;color:var(--accent)}
 .felt{margin-bottom:30px}.felt h2{display:flex;align-items:center;gap:9px}
 .said svg,.ways b svg{display:inline-block}.read .said{white-space:nowrap;margin-left:6px}
+
+/* Needs care has a mended edge, curious is only sketched in, resting is dimmed */
+.sq.f4::before,.sq.f5::before{content:"";position:absolute;inset:0;border:2px dashed var(--glow);border-radius:inherit;pointer-events:none}
+.sq.f4.p::before,.sq.f4.g::before{border-color:var(--t);inset:3px}
+.sq.f4.p .feel svg,.sq.f4.g .feel svg{color:var(--t)}
+.sq.f5{color:var(--ink);background:light-dark(color-mix(in oklab,var(--c) 4%,#fff),color-mix(in oklab,var(--c) 9%,#17151b))}
+.sq.f5::before{border:2px dotted color-mix(in oklab,var(--glow) 62%,transparent)}
+.sq.f6{background:light-dark(color-mix(in oklab,var(--c) 9%,#f1f0f2),color-mix(in oklab,var(--c) 14%,#1f1d23));color:var(--mute)}
+.sq.f6 .feel svg{color:var(--mute)}.sq.f6 svg,.sq.f6 i{opacity:.75}
+.sq.f4.p .feel,.sq.f4.g .feel{bottom:12%}.one .sq.f4:has(.in) .in{bottom:31%}.one .sq.f4:has(.in)>span{margin-bottom:30px}
