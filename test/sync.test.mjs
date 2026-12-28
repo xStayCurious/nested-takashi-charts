@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -25,9 +25,10 @@ test('example survives a trip through Markdown',()=>{
 test('awkward text survives',()=>{
  const nasty=['(empty)','a {b}','{This year}','a -> [[X]]','back\\slash \\{','line one\nline two','<br>','# head','- item','> q','[ ] todo','{#aabbcc}','{stage: just an idea}','x\\','---'];
  setS({...defaults(),charts:{}});const c=make(null,'none');
- nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',s:i%4,h:i%3?'h2':''}));
- put(c.id,'p5',{c:'#112233'});
- const s=clone(S);assert.deepEqual(load([...toFiles().values()]).charts,s.charts);
+ nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',s:i%4,h:i%3?'h2':'',l:i%3?nasty.slice(i).map((t,j)=>({t,...(j%2?{n:nasty.join('\n')}:{})})):[],w:i%2?nasty.map((t,j)=>({t,...(j===i?{h:1}:{})})):[]}));
+ for(const k of['g','p0','p5'])put(c.id,k,{t:'x',l:[{t:'+ List'},{n:'only a note'}],w:[{t:'{here}'},{t:'1. a',h:1}]});
+ put(c.id,'p6',{c:'#112233'});
+ const s=clone(normalise(S));assert.deepEqual(load([...toFiles().values()]).charts,s.charts);
 });
 test('hand-written files are understood and nothing is dropped',()=>{
  const s=load([{name:'My goal.md',text:'---\nharada: chart\ntags:\n  - life\n---\nintro\n# My goal\n## One\n- a {Soon}\n  - nested\nloose\n'+EIGHT.map(i=>'- x'+i).join('\n')},{name:'Sub.md',text:'---\r\nharada: chart\r\nparent: "[[My goal]]"\r\nsquare: p0\r\nlink: 3x3\r\n---\r\n# One\r\n## a\r\n- deep'},{name:'Diary.md',text:'dear diary'}]);
@@ -60,6 +61,21 @@ test('editing a shared square in the nested file reaches the parent',async()=>{
  assert.equal(A.s.charts.life.cells.a01.t,'Walk at dawn');
  assert.match([...io.fs.values()].find(f=>f.name.startsWith('A life')).text,/- Walk at dawn/);
 });
+test('lists: both devices keep their additions and removals',async()=>{
+ const io=remote(),A=device(example()),B=device(example()),L=(...t)=>t.map(t=>({t}));
+ on(A,()=>put('life','a00',{t:'Books',l:L('one','two','three'),w:[{t:'start',h:1},{t:'end'}]}));await sync(io,A);await sync(io,B);
+ assert.deepEqual(B.s.charts.life.cells.a00,A.s.charts.life.cells.a00);
+ on(A,()=>put('life','a00',{...cell('life','a00'),l:L('one','one and a half','two')}));
+ on(B,()=>put('life','a00',{...cell('life','a00'),l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'three'}],w:[{t:'start'},{t:'end',h:1}]}));
+ await sync(io,A);await sync(io,B);await sync(io,A);
+ assert.deepEqual(A.s.charts.life.cells.a00,B.s.charts.life.cells.a00);
+ assert.deepEqual(A.s.charts.life.cells.a00,{t:'Books',l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'one and a half'}],w:[{t:'start'},{t:'end',h:1}]});
+});
+test('a list written by hand is read, and stray lines still become notes',()=>{
+ const s=load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n+ List\n  - top\n\n## One\n- a\n  + list\n    * first\n\n      > why\n    - second\n  > about a\n  + Path\n    1. go {here}\n    2) on\nstray\n- b'}]);
+ const c=Object.values(s.charts)[0].cells;
+ assert.deepEqual(c.g.l,[{t:'top'}]);assert.deepEqual(c.a00,{t:'a',l:[{t:'first',n:'why'},{t:'second'}],n:'about a\nstray',w:[{t:'go',h:1},{t:'on'}]});assert.equal(c.a01.t,'b');
+});
 test('an emptied folder is refilled, not treated as deletion',async()=>{
  const io=remote(),A=device(example());await sync(io,A);io.fs.clear();await sync(io,A);
  assert.equal(Object.keys(A.s.charts).length,3);assert.equal(io.fs.size,5);
@@ -90,6 +106,31 @@ test('an interrupted sync never loses charts',async()=>{
   assert.equal(Object.keys(A.s.charts).length,6);assert.deepEqual(texts(A.s),texts(B.s));assert.equal(io.fs.size,8);
  }
 });
+test('putting a square inside another carries everything beneath it',async()=>{
+ setS(example());let at=await putInside('life','a62','a01');assert.deepEqual(at,['health','a13']); // joins what is already there
+ at=await putInside('life','a01','a10'); // no chart yet, so one is made
+ assert.equal(cell('life','a01').t,undefined);assert.equal(cell(...at).t,'Walk every day');assert.equal(cell(at[0],'g').t,'Finish what I start');
+ assert.equal(cell(at[0],'a00').t,'Walk to think');assert.equal(cell('health','a10').t,undefined);
+ assert.equal(cell('japan','g').t,'See Japan');assert.deepEqual(S.charts.japan.parent,{c:at[0],k:'a03'});assert.equal(roomIn('life','a00').full,true);
+ assert.deepEqual(await putInside('life','a11','a10'),[at[0],'p1']); // the next free one
+ assert.deepEqual(roomIn('life','p1').at,['life','a11']);assert.equal(canEnter('life','a12','p1'),false);assert.equal(roomIn('life','p2').full,true);
+});
+test('random moves never lose or repeat a word',async()=>{
+ let seed=3;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
+ const said=()=>Object.values(S.charts).flatMap(x=>Object.entries(x.cells).filter(([k])=>x.link==='none'?k!=='g':true).map(([,v])=>v.t)).filter(Boolean).sort();
+ let moved=0;
+ for(let run=0;run<150;run++){
+  setS(example());const words=said();
+  for(let i=0;i<25;i++){const ids=Object.keys(S.charts),c=ids[rnd(ids.length)],a=keyAt(rnd(81)),b=keyAt(rnd(81));
+   if(canEnter(c,a,b)&&!roomIn(c,b).full){if(await putInside(c,a,b))moved++}
+   else if(a!==b&&a[0]==='a'&&b[0]==='a'&&isFree(c,b)&&await relocate(c,a,[c,b]))moved++;
+   assert.deepEqual(said(),words,`run ${run} step ${i} ${c} ${a} ${b}`);
+   assert.deepEqual(clone(normalise(S)).charts,clone(S.charts),'links stay valid');
+   for(const x of Object.values(S.charts))if(x.parent)assert(x.parent.c in S.charts);
+  }
+ }
+ assert(moved>300,'moved '+moved);
+});
 test('random edits on three devices always converge',async()=>{
  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
  for(let run=0;run<400;run++){
@@ -98,7 +139,10 @@ test('random edits on three devices always converge',async()=>{
   for(let step=0;step<25;step++){
    const d=D[rnd(3)];setS(d.s);
    const ids=Object.keys(S.charts),id=ids[rnd(ids.length)],k=['g','p'+rnd(3),'a'+rnd(3)+rnd(3)][rnd(3)];
-   switch(rnd(7)){
+   switch(rnd(9)){
+    case 7:case 8:{const v=cell(id,k),f=rnd(2)?'l':'w',x=(v[f]||[]).map(i=>({...i})),at=rnd(x.length+1);
+     if(rnd(3)&&x.length)x.splice(at,1);else if(rnd(2)&&x[at])x[at].n='n'+n++;else x.splice(at,0,{t:'item'+rnd(5)});
+     if(f==='w')x.forEach((i,j)=>{delete i.h;if(j===at)i.h=1});put(id,k,{...v,[f]:x});break}
     case 0:if(k!=='g')make({c:id,k},k[0]==='p'&&rnd(2)?'block':'goal');break;
     case 1:if(ids.length>2)delete S.charts[id];setS(normalise(S));break;
     case 2:if(S.charts[id].parent)await relink(id,['none','goal'][rnd(2)]);break;
