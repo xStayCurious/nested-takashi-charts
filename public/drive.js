@@ -25,7 +25,7 @@ let owner='';
 const stored=()=>{try{const t=JSON.parse(sessionStorage.getItem(TOKEN));return t&&t.until>Date.now()?t:null}catch{return null}};
 async function keep(value,seconds){
  const r=await fetch(API+'drive/v3/about?fields=user(emailAddress)',{headers:{Authorization:'Bearer '+value}});
- if(!r.ok)throw Error(`Google Drive answered with an error (${r.status}).`);
+ if(!r.ok)throw Error(isOff(await r.text())?OFF:`Google Drive answered with an error (${r.status}).`);
  const t={value,until:Date.now()+(seconds-120)*1000,account:(await r.json()).user.emailAddress};
  sessionStorage.setItem(TOKEN,JSON.stringify(t));return t;
 }
@@ -68,7 +68,10 @@ export async function signIn(email){
    error_callback:e=>no(Error(e.type==='popup_failed_to_open'?'The Google window was blocked. Allow pop-ups for this site and try again.':'The Google window was closed before finishing.'))
   }).requestAccessToken()});
 }
-export const PROBLEMS={denied:'Google Drive access was not allowed.',scope:'Tick the Google Drive box when signing in so charts can be saved there.',expired:'That sign-in took too long. Try again.',failed:'Google sign-in failed. Try again.'};
+export const PROBLEMS={denied:'Google Drive access was not allowed.',scope:'Tick the Google Drive box when signing in so charts can be saved there.',expired:'That sign-in took too long. Try again.',failed:'Google sign-in failed. Try again.',
+ secret:'Google did not accept the client secret saved in Cloudflare. Copy it from Google again.',unreachable:'Google could not be reached. Try again in a minute.',nokey:'Google did not give lasting access. Remove this app in your Google Account, then connect again.'};
+const OFF='The Google Drive API is not switched on for this app yet. Its owner can enable it in Google Cloud.';
+const isOff=body=>/accessNotConfigured|SERVICE_DISABLED/.test(body);
 async function call(path,opt={},tries=4){
  const t=await token();
  const r=await fetch(API+path,{...opt,headers:{...opt.headers,Authorization:'Bearer '+t}});
@@ -76,7 +79,7 @@ async function call(path,opt={},tries=4){
  if(r.status===401){drop();if(tries>3)return call(path,opt,3);throw again()} // one quiet renewal, then ask
  const body=await r.text();
  if(tries>1&&(r.status===429||r.status>=500||r.status===403&&/rateLimit/i.test(body))){await new Promise(f=>setTimeout(f,(5-tries)*1000+Math.random()*500));return call(path,opt,tries-1)}
- const e=Error(/storageQuota/i.test(body)?'Your Google Drive is full.':`Google Drive answered with an error (${r.status}).`);e.status=r.status;throw e;
+ const e=Error(/storageQuota/i.test(body)?'Your Google Drive is full.':isOff(body)?OFF:`Google Drive answered with an error (${r.status}).`);e.status=r.status;throw e;
 }
 const json=async(...a)=>(await call(...a)).json();
 const post=(path,method,body)=>json(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

@@ -36,6 +36,10 @@ test('withdrawn access signs out, but a Google outage does not',async()=>{
  reply({error:'invalid_grant'},400);let t=await post('/api/google/token',good);assert.equal(t.status,401);assert.match(t.headers.get('Set-Cookie'),/Max-Age=0/);
  reply({error:'server'},503);t=await post('/api/google/token',good);assert.equal(t.status,502);assert.equal(t.headers.get('Set-Cookie'),null);
 });
+test('a wrong client secret is named as the problem',async()=>{
+ const s=await post('/api/google/start'),q=new URL((await s.json()).url).searchParams;reply({error:'invalid_client'},401);
+ assert.equal((await get('/api/google/callback?code=c&state='+q.get('state'),jar(s))).headers.get('Location'),'/?google=secret');
+});
 test('reports when it is not set up',async()=>{
  const r=await worker.fetch(new Request(O+'/api/google'),{});assert.deepEqual(await r.json(),{ready:false,missing:['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']});
  const s=await worker.fetch(new Request(O+'/api/google'),{GOOGLE_CLIENT_ID:'id\n',GOOGLE_CLIENT_SECRET:' '});assert.deepEqual(await s.json(),{ready:false,missing:['GOOGLE_CLIENT_SECRET']});

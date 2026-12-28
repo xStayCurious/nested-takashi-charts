@@ -179,7 +179,7 @@ function refresh(){
 
 /* ---------- Actions ---------- */
 let toastT;
-function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?8000:4500)}
+function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo||msg.length>60?10000:4500)}
 function ask(title,body,buttons){return new Promise(done=>{const d=$('#dlg');if(d.open)d.close()
  d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="btns">${buttons.map(([v,l,c])=>`<button value="${v}" class="${c||''}">${l}</button>`).join('')}</div></form>`;
  d.returnValue='';let answered=false;const end=v=>{if(!answered){answered=true;done(v)}};

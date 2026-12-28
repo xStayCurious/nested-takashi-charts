@@ -50,10 +50,11 @@ async function handle(req,vars){
   if(!login||login.until<Date.now()||!q.get('state')||q.get('state')!==login.state)return done('expired');
   if(q.get('error')||!q.get('code'))return done(q.get('error')==='access_denied'?'denied':'failed');
   const r=await google(env,{grant_type:'authorization_code',code:q.get('code'),redirect_uri:back,code_verifier:login.verifier}).catch(()=>null);
-  if(!r?.ok){console.error('Google refused the sign-in code',r?.status);return done('failed')}
+  if(!r)return done('unreachable');
+  if(!r.ok){const e=(await r.json().catch(()=>null))?.error;console.error('Google refused the sign-in code',r.status,e);return done(e==='invalid_client'||e==='unauthorized_client'?'secret':e==='invalid_grant'?'expired':'failed')}
   const t=await r.json();
   if(!(t.scope||'').split(' ').includes(SCOPE))return done('scope');
-  if(!t.refresh_token)return done('failed');
+  if(!t.refresh_token)return done('nokey');
   return done('ok',[cookie(SESSION,await seal(env,SESSION,{key:t.refresh_token}),MONTHS6,'Strict')]);
  }
  if(route==='POST /api/google/token'){
