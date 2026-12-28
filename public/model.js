@@ -22,7 +22,8 @@ export const PALETTES={
  Orchard:['#a33b2e','#a85a1a','#7d6b12','#567226','#2f7550','#6b4a2f','#8b3f5e','#5e4b7d'],
  Ink:['#3c3944','#565161','#3c3944','#565161','#565161','#3c3944','#565161','#3c3944']};
 /* How someone feels about a square (s) or a path (f): the pull they feel, not how far along they are. */
-export const FEELINGS=['','Calling me','Reaching','At home'];
+export const FEELINGS=['','Calling me','Reaching','At home','Needs care','Curious','Resting'];
+const isFeeling=n=>Number.isInteger(n)&&n>0&&n<FEELINGS.length;
 export const GOAL='#cf3420', SHAPES={Square:0,Soft:6,Round:16}, SIZES={Small:.88,Medium:1,Large:1.14};
 export const defaults=()=>({v:1,charts:{},inbox:[],
  horizons:[{id:'h1',name:'This season',color:'#e0532f'},{id:'h2',name:'This year',color:'#d19a00'},{id:'h3',name:'Three to five years',color:'#2a8f86'},{id:'h4',name:'Lifelong',color:'#5b57c9'}],
@@ -65,7 +66,7 @@ export function tidy(list,path){
 /* Before there could be several, w held one path's stages directly. */
 export function tidyPaths(w){
  if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
- return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...([1,2,3].includes(p.f)?{f:p.f}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
+ return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...(isFeeling(p.f)?{f:p.f}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
 }
 export function normalise(r){
  if(!r||typeof r!=='object'||r.v!==1||!r.charts||typeof r.charts!=='object')throw Error('Not a chart backup');
@@ -80,7 +81,7 @@ export function normalise(r){
    if(str(v.t,1))o.t=str(v.t,400);
    if(str(v.n,1))o.n=str(v.n,20000);
    if(HEX.test(v.c))o.c=v.c;
-   if([1,2,3].includes(v.s))o.s=v.s;
+   if(isFeeling(v.s))o.s=v.s;
    if(s.horizons.some(h=>h.id===v.h))o.h=v.h;
    const l=tidy(v.l),w=tidyPaths(v.w);if(l.length)o.l=l;if(w.length)o.w=w;
    if(Object.keys(o).length)cells[k]=o;
