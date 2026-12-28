@@ -45,6 +45,19 @@ link: 3x3
 | `-> [[File]]` | The chart opened from this square. Written for reading; the nested file's own details decide |
 | `(empty)` | A blank square that holds its place. Blanks at the end are left out |
 
+## Linked lists
+
+A list can show the items of others. A list that is shown somewhere has an id, and the list showing it names those ids:
+
+```markdown
++ List: All to read {shows: k3j4x, m81qp}
+
++ List: To read {id: k3j4x}
+  - Dune
+```
+
+The items are written only once, in the list they belong to. An id nobody has is shown as a list that is gone.
+
 ## Lists inside lists
 
 Every item in a list or path can hold what a square can: notes, links, and lists and paths of its own, to any depth. Indent them under the item:

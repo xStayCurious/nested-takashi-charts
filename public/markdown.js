@@ -1,6 +1,6 @@
 // Charts as Markdown: one file per chart, plus "Settings.md", "Loose thoughts.md" and, once there are any, "Projects.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,FEELINGS,EIGHT,HEX,ID,KEY,LINK,addr,cell,same,nameOf,chartsAt,all,str,filled,tidyGroups} from './model.js';
+import {S,FEELINGS,EIGHT,HEX,ID,KEY,LINK,addr,cell,same,nameOf,chartsAt,all,str,filled,tidyGroups,holds} from './model.js';
 
 export const SETTINGS='@settings',THOUGHTS='@thoughts',PROJECTS='@projects';
 const EMPTY='(empty)';
@@ -40,7 +40,7 @@ export function fileNames(foreign=new Set()){
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
 const itemHorizon=i=>{const h=S.horizons.find(h=>h.id===i.z);return h?` {horizon: ${horizonToken(h)}}`:''};
 /* A square's links, lists and paths, and those of the items in them. The + keeps them apart from the squares, which use -. */
-const extras=(v,pad,names)=>[...(v.u||[]).map(u=>pad+'+ Link: '+u),...[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
+const extras=(v,pad,names)=>[...(v.u||[]).map(u=>pad+'+ Link: '+u),...[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f,p]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f,p])].flatMap(([name,list,called,f,{id,r}])=>holds({t:called,s:list,id,r})?[pad+'+ '+name+(called||f||id||r?': '+(called?enc(called):''):'').trimEnd()+feeling(f)+(id?` {id: ${id}}`:'')+(r?` {shows: ${r.join(', ')}}`:''),...list.flatMap((i,n)=>[
  `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${itemHorizon(i)}${feeling(i.s)}${i.c?` {${i.c}}`:''}${i.h?' {here}':''}${i.x?` {chart: ${i.x}}${names[i.x]?` -> [[${names[i.x]}]]`:''}`:''}`,...notes(i.n,pad+'    '),...extras(i,pad+'    ',names)])]:[])];
 const projectOf=x=>{const p=S.projects.find(p=>p.id===x.p);return p&&horizonToken(p,S.projects)};
 function chartText(id,names){
@@ -123,7 +123,9 @@ function nested(l,st,get){let m;const on=st.on??=[],ind=/^\s*/.exec(l)[0].length
  while(on.length&&on.at(-1).in>=ind)on.pop();
  if((m=/^\s*\+ link:\s*(\S+)\s*$/i.exec(l))&&LINK.test(m[1])){const v=on.at(-1)?.list.at(-1)||get();(v.u??=[]).push(m[1]);return true}
  if(m=/^\s*\+ (?:(list)|path)(?::\s*(.*))?\s*$/i.exec(l)){const v=on.at(-1)?.list.at(-1)||get(),p={t:m[2]||'',s:[]};
-  p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));(m[1]?v.l??=[]:v.w??=[]).push(p);on.push({list:p.s,path:!m[1],in:ind});return true}
+  for(let q;q=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(p.t);p.t=p.t.slice(0,q.index)){const g=q[1].trim(),id=/^id:\s*([a-z0-9]{1,40})$/i.exec(g),r=/^shows:\s*([a-z0-9, ]+)$/i.exec(g),f=feelingOf(g);
+   if(id&&!p.id)p.id=id[1];else if(r&&!p.r)p.r=r[1].split(/[, ]+/).filter(Boolean);else if(f&&!p.f)p.f=f;else break}
+  p.t=dec(p.t);(m[1]?v.l??=[]:v.w??=[]).push(p);on.push({list:p.s,path:!m[1],in:ind});return true}
  const sub=on.at(-1);if(!sub)return false;
  if(m=/^\s+(?:[-*]|\d+[.)])\s+(.*)$/.exec(l)){sub.list.push(row(m[1],sub.path));return true}
  const i=sub.list.at(-1);
