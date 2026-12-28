@@ -5,6 +5,8 @@
   "main": "worker/index.js",
   // Leave anything set in the dashboard alone when deploying.
   "keep_vars": true,
+  // Copies Google sign-in secrets to the app if they were added as build secrets.
+  "build": { "command": "node scripts/google-secrets.mjs" },
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] }
   // Google sign-in needs two secrets, added in the Cloudflare dashboard and never here:
   // GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. See docs/setup.md.
