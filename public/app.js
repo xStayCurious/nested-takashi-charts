@@ -25,7 +25,7 @@ try{const u=JSON.parse(store.load(VIEW)||'{}');
  if(u.seen&&Date.now()-u.seen>30*60000&&S.prefs.readFirst&&!isExample())ui.view='read';
  ui.words=u.words===true;
  if(Array.isArray(u.folded))ui.folded=u.folded}catch{}
-let sel=40,wantLink=S.prefs.linkDefault,query='';
+let sel=40,wantLink=S.prefs.linkDefault;
 const keep=()=>{try{store.save(DATA,JSON.stringify(S));saveOk=true}catch{saveOk=false}};
 const save=()=>{keep();soon()};
 const saveUi=()=>{try{store.save(VIEW,JSON.stringify({chart:ui.chart,view:ui.view,folded:ui.folded,words:ui.words,seen:Date.now()}))}catch{}};
@@ -102,8 +102,8 @@ const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).j
 function drawChart(){
  const c=ui.chart,x=S.charts[c],trail=[];
  for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
- let h=`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button><nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
- <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
+ let h=`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}
+ <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>${trail.length?`<nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>`:''}
  <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}
  <button id="words" role="switch" aria-checked="${!ui.words}" data-do="words" aria-label="Show icons instead of words" title="Words or icons"><span>abc</span><u></u>${ICONS.full}</button></div>`;
  if(x.parent){
@@ -131,7 +131,7 @@ function drawRead(c){
   return p.t||p.n||p.l||p.w||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${rows(p)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
  return`<article class="read">${say(cell(c,'g').n)}${rows(cell(c,'g'))}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
 }
-const bar=t=>`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button><span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
+const bar=t=>`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}${chip()}</div><div class="head"><h1>${t}</h1></div>`;
 /* ---------- Loose items and projects ----------
    A loose item holds whatever a square can. `loose` is the one that is open; while it is, the list, path,
    feeling and note controls work on it instead of on a square. */
@@ -152,7 +152,7 @@ function drawThoughts(){
  ${list.map(looseRow).join('')||'<p style="padding:20px 0">Nothing waiting.</p>'}</div>`;
 }
 const projectPick=p=>`<label>Project<select id="inproject"><option value="">None</option>${S.projects.map(x=>`<option value="${x.id}" ${x.id===p?'selected':''}>${esc(x.name||'Untitled project')}</option>`).join('')}<option value="+">New project…</option></select></label>`;
-const topBack=(act,label)=>`<div class="top keep"><button data-do="${act}" class="backto">← ${esc(label)}</button><button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>`;
+const topBack=(act,label)=>`<div class="top keep"><button data-do="${act}" class="backto">← ${esc(label)}</button>${seek()}<button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>`;
 function drawLoose(){
  const v=cur();
  return topBack('closeloose',projectOf(v.p)?.name||'Loose thoughts')+`<div class="items one-loose" style="${looseTint(v)}">
@@ -165,7 +165,7 @@ function drawLoose(){
 }
 function drawProject(){
  const p=projectOf(project),charts=all().filter(x=>!x.parent&&x.p===p.id),others=all().filter(x=>!x.parent&&x.p!==p.id),items=S.inbox.filter(v=>v.p===p.id);
- return`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button><span style="flex:1"></span><button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
+ return`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}<button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
  <div class="out" style="--c:${p.color}"><div class="pname"><input type="color" id="pcolour" value="${p.color}" aria-label="Project colour"><input id="pname" maxlength="60" aria-label="Project name" placeholder="Name this project" value="${esc(p.name)}"></div>
  <h2>Charts</h2>${charts.map(x=>`<div class="pair-row"><button class="li" data-do="go" data-id="${x.id}" style="--c:${colour(x.id,'g')}"><span class="dot"></span><span>${esc(nameOf(x.id))}</span>${withinMark(asksInChart(x.id))}</button><button class="bare tool" data-do="unproject" data-id="${x.id}" aria-label="Take ${esc(nameOf(x.id))} out of this project" title="Take out of this project">${CROSS}</button></div>`).join('')||'<p class="mute">No charts here yet.</p>'}
  <div class="btns"><button data-do="new" data-p="${p.id}">New chart</button>${others.length?`<select id="addchart" aria-label="Add a chart you already have"><option value="">Add one you have…</option>${others.map(x=>`<option value="${x.id}">${esc(nameOf(x.id))}</option>`).join('')}</select>`:''}</div>
@@ -199,11 +199,65 @@ function matches(test){
  return r;
 }
 function drawList(){
- const q=query.trim().toLowerCase(),hz=S.horizons.find(h=>h.id===ui.hz);
- const hit=ui.page==='search'?v=>q&&[v,...[...v.l||[],...v.w||[]].flatMap(p=>[p,...p.s])].some(i=>((i.t||'')+' '+(i.n||'')).toLowerCase().includes(q)):v=>v.h===ui.hz,r=matches(hit);
- return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(whereIs(c,k))}</small></button>`).join('')+S.inbox.filter(hit).map(looseRow).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
+ const hz=S.horizons.find(h=>h.id===ui.hz);
+ const hit=v=>v.h===ui.hz,r=matches(hit);
+ return bar(esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(whereIs(c,k))}</small></button>`).join('')+S.inbox.filter(hit).map(looseRow).join('')||`<p class="mute">Select a square and choose this horizon to see it here.</p>`}</div>`;
 }
 const whereIs=(c,k)=>k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c);
+/* ---------- Search ----------
+   One box that finds anything with a name or a note and goes straight to it. */
+const LENS=svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>');
+const seek=()=>`<button class="seek" data-do="search" aria-label="Search everything" title="Search everything">${LENS}<span>Search</span></button>`;
+/* Ignore capitals, accents and Arabic vowel marks, so that "cafe" finds "Café". */
+const plain=t=>(t||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+/* The names from the outermost chart down to a square, leaving out the square itself. */
+function trailOf(c,k){
+ const r=k[0]==='a'?[text(c,'p'+k[1])]:[];if(k!=='g')r.unshift(nameOf(c));
+ for(let x=S.charts[c];x.parent;x=S.charts[x.parent.c]){const{c:pc,k:pk}=x.parent;r.unshift(nameOf(pc),pk[0]==='a'?text(pc,'p'+pk[1]):'',text(pc,pk))}
+ return r.filter((t,i)=>t&&t!==r[i-1]);
+}
+function everything(){
+ const r=[],add=(kind,t,where,go,o={})=>r.push({kind,t:t||'',where:where.filter(Boolean),go,...o});
+ const inner=(v,where,open,style)=>{for(const f of['l','w'])v[f]?.forEach((p,i)=>{
+  add(KIND[f],wayName(p,i,f),where,()=>open(f,i),{icon:ICONS[f],style});
+  p.s.forEach((x,n)=>add(f==='l'?'Item':'Stage',x.t,[...where,wayName(p,i,f)],()=>{open(f,i);showRow(n)},{n:x.n,style}))})};
+ for(const x of all())add('Chart',nameOf(x.id),trailOf(x.id,'g').slice(0,-1),()=>go(x.id),{n:x.parent&&x.link!=='none'?'':x.cells.g?.n,icon:ICONS.full,style:paint(x.id,'g')});
+ for(const p of S.projects)add('Project',p.name||'Untitled project',[],()=>openProject(p.id),{icon:`<span class="pdot"></span>`,style:'--c:'+p.color});
+ for(const[c,k,v]of matches(()=>true)){
+  const at=()=>{if(ui.view==='read'||ui.view==='out')ui.view=innerWidth<700?'one':'full';go(c,posOf(k,true))},where=trailOf(c,k),style=paint(c,k);
+  if(k!=='g'&&(v.t||v.n))add('Square',v.t,where,()=>{at();if(!placing)sheet(true)},{n:v.n,style});
+  inner(v,[...where,v.t],(f,i)=>{at();if(!placing)openItems(f,i)},style);
+ }
+ for(const v of S.inbox){const where=[projectOf(v.p)?.name||'Loose thoughts'],style=looseTint(v);
+  add('Loose',v.t,where,()=>openLoose(v.id),{n:v.n,style});inner(v,[...where,v.t],(f,i)=>{openLoose(v.id);openItems(f,i)},style)}
+ for(const[t,v]of[['Loose thoughts','inbox'],['What’s calling me','calling']])add('Page',t,[],()=>DO.page({dataset:{v}}));
+ for(const h of S.horizons)add('Horizon',h.name,[],()=>DO.hz({dataset:{id:h.id}}),{style:'--c:'+h.color});
+ return r.map(x=>({...x,a:plain(x.t),b:plain(x.n),c:plain(x.where.join(' '))}));
+}
+/* Every word has to appear somewhere, and at least one in the thing itself: "fantasy read" finds the Read list in Fantasy. */
+function find(list,q){
+ const w=plain(q).split(/\s+/).filter(Boolean),whole=w.join(' ');
+ if(!w.length)return list.filter(x=>x.kind==='Chart'||x.kind==='Project');
+ const score=x=>{let s=0,own=false;
+  for(const t of w){const i=x.a.indexOf(t);
+   if(i>=0){own=true;s+=i===0?0:/[^\p{L}\p{N}]/u.test(x.a[i-1])?.5:2}else if(x.b.includes(t)){own=true;s+=5}else if(x.c.includes(t))s+=3;else return-1}
+  return own?s+x.a.length/1000+(x.a===whole?0:x.a.startsWith(whole)?1:2):-1};
+ return list.map(x=>[score(x),x]).filter(([s])=>s>=0).sort((a,b)=>a[0]-b[0]).map(([,x])=>x);
+}
+const HITS=40;let pool=[],hits=[],hitAt=0;
+function openSearch(){
+ pool=everything();openDlg('<div class="seekbox"><div class="seekbar"><input id="find" type="search" enterkeyhint="go" autocomplete="off" placeholder="Search everything" aria-label="Search everything" role="combobox" aria-expanded="true" aria-controls="hits"><button class="bare" data-do="closedlg">Close</button></div><div id="hits" role="listbox" aria-label="Results"></div></div>');
+ showHits();$('#find').focus()}
+function showHits(){
+ const q=$('#find').value,r=find(pool,q);hits=r.slice(0,HITS);
+ const near=x=>{const n=(x.n||'').replace(/\s+/g,' '),w=plain(q).split(/\s+/).filter(t=>t&&!x.a.includes(t)&&x.b.includes(t))[0];if(!w)return'';const i=Math.max(0,n.toLowerCase().indexOf(w)-20);return(i?'…':'')+n.slice(i,i+90)};
+ $('#hits').innerHTML=(q.trim()?'':'<p class="mute">Squares, lists, paths, notes and charts</p>')+hits.map((x,i)=>{const n=near(x);return`<button class="hit" id="hit${i}" role="option" tabindex="-1" data-do="hit" data-v="${i}" style="${x.style||''}"><i>${x.icon||'<span class="dot"></span>'}</i><span><b>${esc(x.t||'(no title)')}</b>${x.where.length?`<small>${esc(x.where.join(' › '))}</small>`:''}${n?`<small class="near">${esc(n)}</small>`:''}</span><em>${x.kind}</em></button>`}).join('')+(r.length>HITS?`<p class="mute">${r.length-HITS} more. Keep typing to narrow it down.</p>`:'');
+ if(q.trim()&&!r.length)$('#hits').innerHTML='<p class="mute">Nothing matches. Try fewer letters or words.</p>';
+ $('#dlg').scrollTop=0;$('#hits').scrollTop=0;markHit(0)}
+function markHit(n){hitAt=n;document.querySelectorAll('.hit').forEach((e,i)=>e.setAttribute('aria-selected',i===n));const e=$('#hit'+n);if(e){$('#find').setAttribute('aria-activedescendant',e.id);if(n)e.scrollIntoView({block:'nearest'})}else $('#find').removeAttribute('aria-activedescendant')}
+function jumpTo(x){$('#dlg').close();document.body.classList.remove('nav');x.go()}
+/* Point out the line that was looked for. */
+function showRow(n){const e=$('#i'+n)?.closest('li');if(e){e.scrollIntoView({block:'center'});e.classList.add('found')}}
 /* Everything with a pull to it, from every chart. Somewhere to reflect, so nothing here can be ticked off. */
 const feels=(v,n)=>v.s===n||(v.w||[]).some(p=>p.f===n);
 function felt(n){return matches(v=>feels(v,n)).flatMap(([c,k,v])=>[...(v.s===n?[[c,k,v.t]]:[]),...(v.w||[]).flatMap((p,i)=>p.f===n?[[c,k,p.t||'Path '+(i+1),i,v.t]]:[])])}
@@ -428,6 +482,7 @@ const DO={
  async pickplace(){await sync();drive.signIn(link.account,true).catch(trouble)},
  backhome(){return settleIn('root')},
  install(){install()},
+ search(){openSearch()},hit(b){jumpTo(hits[+b.dataset.v])},
  closedlg(){$('#dlg').close()},
  flag(b){mark();S.prefs[b.dataset.k]=!S.prefs[b.dataset.k];save();render();settings()},
  pref(b){mark();S.prefs[b.dataset.k]=b.dataset.v;save();render();settings()},
@@ -623,7 +678,7 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  else if(d.item){const n=+t.id.slice(1);setRows(rowsNow().map((i,j)=>j===n?{...i,[d.item]:t.value}:i),d.item+n,false)}
  else if(t.id==='notes')edit({n:t.value},'n');
  else if(t.id==='anycolour')edit({c:t.value},'c');
- else if(t.id==='find'){query=t.value;ui.page=query.trim()?'search':'chart';sheet(false);render()}
+ else if(t.id==='find')showHits()
  else if(t.id==='pname'){mark('pn'+project);projectOf(project).name=cleanName(t.value).replace(/["\\]/g,'');save();drawTree()}
  else if(t.id==='pcolour'){mark('pc'+project);projectOf(project).color=t.value;save();drawTree()}
  else if(d.term){mark('term'+d.term);S.prefs.terms[d.term]=t.value.trim()||defaults().prefs.terms[d.term];save();render()}
@@ -665,7 +720,12 @@ document.addEventListener('keydown',e=>{
  if(grip!==undefined&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const to=+grip+(e.key==='ArrowUp'?-1:1);if(moveRow(+grip,to))$(`[data-grip="${to}"]`).focus();return}
  if(rowBox==='t'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();const n=$('#i'+(+e.target.id.slice(1)+1));(n||$('#newitem')).focus();return}
  const a=document.activeElement,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+ if(e.target.id==='find'&&!e.isComposing){
+  if(/^Arrow(Up|Down)$/.test(e.key)&&hits.length){e.preventDefault();markHit((hitAt+(e.key==='ArrowUp'?-1:1)+hits.length)%hits.length)}
+  else if(e.key==='Enter'){e.preventDefault();if(hits[hitAt])jumpTo(hits[hitAt])}
+  return}
  if($('#dlg').open)return;
+ if((e.ctrlKey||e.metaKey)&&/^k$/i.test(e.key)){e.preventDefault();return openSearch()}
  if((e.ctrlKey||e.metaKey)&&!typing&&/^[zy]$/i.test(e.key)){e.preventDefault();return void(e.shiftKey||/y/i.test(e.key)?DO.redo():DO.undo())}
  if(a.id==='title'&&!e.isComposing){
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const order=[4,...RING],n=order.indexOf(sel%9)+1;
@@ -682,7 +742,7 @@ document.addEventListener('keydown',e=>{
   if(e.key===' '){e.preventDefault();return void sheet(true)}
   if(e.key.length===1)return writeHere();
  }
- if(e.key==='/'){e.preventDefault();$('#find').focus()}
+ if(e.key==='/'){e.preventDefault();openSearch()}
  if(e.key==='Escape'){if(lift)return void(lift.done||(press=null,flyHome()));if(placing&&!$('#dlg').open)return DO.stopplacing();sheet(false);document.body.classList.remove('nav')}
 });
 /* ---------- Moving squares ----------
@@ -800,8 +860,7 @@ addEventListener('scroll',()=>{if(lift&&!press)letGo()},true);
 addEventListener('resize',()=>{$('#app').style.gridTemplateColumns=$('#panel').hidden&&innerWidth>1120?'256px minmax(0,1fr)':''});
 
 /* ---------- Start ---------- */
-$('#side').innerHTML=`<input id="find" type="search" placeholder="Search squares" aria-label="Search squares">
-<section id="nav" style="margin-top:12px"></section>
+$('#side').innerHTML=`<section id="nav"></section>
 <section><h3>Projects<button class="bare" data-do="newproject">New project</button></h3><div id="projects"></div></section>
 <section><h3>Charts<button class="bare" data-do="new">New chart</button></h3><div id="tree"></div></section>
 <section><h3 style="padding-bottom:8px">Horizons</h3><div id="hz"></div></section>
