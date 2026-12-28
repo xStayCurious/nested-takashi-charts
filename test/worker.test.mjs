@@ -37,5 +37,6 @@ test('withdrawn access signs out, but a Google outage does not',async()=>{
  reply({error:'server'},503);t=await post('/api/google/token',good);assert.equal(t.status,502);assert.equal(t.headers.get('Set-Cookie'),null);
 });
 test('reports when it is not set up',async()=>{
- const r=await worker.fetch(new Request(O+'/api/google'),{});assert.deepEqual(await r.json(),{ready:false});
+ const r=await worker.fetch(new Request(O+'/api/google'),{});assert.deepEqual(await r.json(),{ready:false,missing:['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']});
+ const s=await worker.fetch(new Request(O+'/api/google'),{GOOGLE_CLIENT_ID:'id\n',GOOGLE_CLIENT_SECRET:' '});assert.deepEqual(await s.json(),{ready:false,missing:['GOOGLE_CLIENT_SECRET']});
 });

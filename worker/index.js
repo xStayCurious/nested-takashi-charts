@@ -27,9 +27,12 @@ const json=(body,status=200,cookies=[])=>{const h=new Headers({...SAFE,'Content-
 const google=(env,p)=>fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
  body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,...p})});
 
-async function handle(req,env){
- const url=new URL(req.url),route=req.method+' '+url.pathname,ready=!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),back=url.origin+'/api/google/callback';
- if(route==='GET /api/google')return json({ready});
+async function handle(req,vars){
+ // Trimmed, because pasted values often bring a stray space or line break.
+ const env=Object.fromEntries(['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET'].map(k=>[k,String(vars[k]??'').trim()]));
+ const missing=Object.keys(env).filter(k=>!env[k]);
+ const url=new URL(req.url),route=req.method+' '+url.pathname,ready=!missing.length,back=url.origin+'/api/google/callback';
+ if(route==='GET /api/google')return json(ready?{ready}:{ready,missing}); // names only, never values
  if(!ready)return json({error:'not set up'},404);
  // Only this site's own pages may use the POST routes.
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'wrong origin'},403);
