@@ -1,30 +1,35 @@
 // Two-way sync between the app and a folder of Markdown files.
 // Each file is compared with the copy both sides last agreed on (the base), so edits made
 // on two devices are merged square by square. When both changed one square, both texts are kept.
-import {S,setS,defaults,normalise,cell,put,isExample,EIGHT,tidy,tidyGroups} from './model.js';
+import {S,setS,defaults,normalise,cell,put,isExample,EIGHT,tidy,tidyGroups,tidyLinks,eachItem} from './model.js';
 import {toFiles,parseFile,mirrored,horizonToken,hash,SETTINGS,THOUGHTS,PROJECTS} from './markdown.js';
 
 const KEYS=['g',...EIGHT.map(i=>'p'+i),...EIGHT.flatMap(i=>EIGHT.map(j=>'a'+i+j))];
-const flat=(l,path)=>l?JSON.stringify(tidy(l,path).map(i=>[i.t||'',(i.n||'').trim(),i.h||0])):'[]';
+/* What an item holds beyond its text and notes. */
+const links=u=>tidyLinks(u).join(' ');
+const inner=i=>[i.s||0,i.x||'',i.c||'',i.z||'',links(i.u),flatGroups(i.l),flatGroups(i.w,true)];
+const flat=(l,path)=>l?JSON.stringify(tidy(l,path).map(i=>[i.t||'',(i.n||'').trim(),i.h||0,...inner(i)])):'[]';
 const flatGroups=(w,path)=>w?JSON.stringify(tidyGroups(w,path).map(p=>[p.t||'',flat(p.s,path),p.f||0])):'[]';
-const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0,flatGroups(v.l),flatGroups(v.w,true)]:['','','','',0,'[]','[]'];
+const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0,flatGroups(v.l),flatGroups(v.w,true),links(v.u)]:['','','','',0,'[]','[]',''];
 const eq=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 const three=(l,r,b)=>l===r||r===b?l:l===b?r:undefined;
 
+const mergeLinks=(l,r,b)=>{const[L,R,B]=[l,r,b].map(tidyLinks);return[...R.filter(u=>L.includes(u)||!B.includes(u)),...L.filter(u=>!R.includes(u)&&!B.includes(u))]};
 /* Two devices changed one list: keep what either added, drop what either removed. An edited line counts as a new one,
-   so if both edited the same line both versions stay. */
+   so if both edited the same line both versions stay. Lists inside an item are merged in turn. */
 function mergeList(l,r,b,path){
  const keyed=x=>{const n={},m=new Map();for(const i of tidy(x,path)){const t=i.t||'';n[t]=(n[t]||0)+1;m.set(n[t]+' '+t,i)}return m};
- const[L,R,B]=[l,r,b].map(keyed),note=i=>(i?.n||'').trim(),out=[],here=m=>[...m].find(([,i])=>i.h)?.[0]||'';
+ const[L,R,B]=[l,r,b].map(keyed),note=i=>(i?.n||'').trim(),as=(x,y)=>JSON.stringify([note(x),inner(x)])===JSON.stringify([note(y),inner(y)]),out=[],here=m=>[...m].find(([,i])=>i.h)?.[0]||'';
  for(const[k,x]of R){const y=L.get(k),o=B.get(k);
-  if(!y&&o&&note(x)===note(o))continue; // removed here, untouched there
+  if(!y&&o&&as(x,o))continue; // removed here, untouched there
   let n=y?three(note(y),note(x),note(o)):note(x);
   if(n===undefined)n=note(y).includes(note(x))?note(y):note(x).includes(note(y))?note(x):note(y)+'\n\n'+note(x);
-  out.push([k,{t:x.t,n}])}
- [...L].forEach(([k,x],at,all)=>{const o=B.get(k);if(R.has(k)||o&&note(x)===note(o))return;
-  const prev=at?out.findIndex(([q])=>q===all[at-1][0]):-1;out.splice(at&&prev<0?out.length:prev+1,0,[k,{t:x.t,n:x.n}])}); // after the line it followed here
+  const i=y?{t:x.t,n,s:three(y.s||0,x.s||0,o?.s||0)??y.s,x:three(y.x||'',x.x||'',o?.x||'')??y.x,c:three(y.c||'',x.c||'',o?.c||'')??y.c,z:three(y.z||'',x.z||'',o?.z||'')??y.z,u:mergeLinks(y.u,x.u,o?.u),l:mergeGroups(y.l,x.l,o?.l),w:mergeGroups(y.w,x.w,o?.w,true)}:{...x,n};
+  out.push([k,i])}
+ [...L].forEach(([k,x],at,all)=>{const o=B.get(k);if(R.has(k)||o&&as(x,o))return;
+  const prev=at?out.findIndex(([q])=>q===all[at-1][0]):-1;out.splice(at&&prev<0?out.length:prev+1,0,[k,x])}); // after the line it followed here
  const h=three(here(L),here(R),here(B))??here(L);
- return out.map(([k,i])=>{const o={};if(i.t)o.t=i.t;if(i.n)o.n=i.n;if(path&&k===h)o.h=1;return o});
+ return out.map(([k,i])=>{const o={};for(const f of['t','n','s','x','c','z','u','l','w'])if(Array.isArray(i[f])?i[f].length:i[f])o[f]=i[f];if(path&&k===h)o.h=1;return o});
 }
 /* Lists and paths are matched by name, then merged item by item. */
 function mergeGroups(l,r,b,path){
@@ -45,6 +50,7 @@ function mergeCell(l,r,b){
  const h=three(L[2],R[2],B[2])??L[2],c=three(L[3],R[3],B[3])??L[3],s=three(L[4],R[4],B[4])??L[4];
  if(t)o.t=t;if(n)o.n=n;if(h)o.h=h;if(c)o.c=c;if(s)o.s=s;
  for(const[f,i]of[['l',5],['w',6]]){const x=three(L[i],R[i],B[i]),v=x===undefined?mergeGroups(l?.[f],r?.[f],b?.[f],f==='w'):x===L[i]?l?.[f]:r?.[f];if(v?.length)o[f]=v}
+ const u=mergeLinks(l?.u,r?.u,b?.u);if(u.length)o.u=u;
  return o;
 }
 /* Horizons and projects: merged by id, one property at a time. */
@@ -97,15 +103,16 @@ export function reconcile(remote,base={},{mergeCopies=false}={}){
   if(/^id:/i.test(t))return'';
   const h={id:'n'+hash(t.toLowerCase()),name:t.slice(0,60),color:'#7a7484'};added.push(h);return h.id};
  const horizon=t=>finder(t,lists,added);
+ const name=v=>{if(v.hz){const h=horizon(v.hz);if(h)v.h=h;delete v.hz}eachItem(v,i=>{if(i.hz){const h=horizon(i.hz);if(h)i.z=h;delete i.hz}})};
  const plists=[S.projects,R.get(PROJECTS)?.p.projects||[],B.get(PROJECTS)?.projects||[]].map(l=>[...l]),pnew=[];
  const project=t=>finder(t,plists,pnew);
  const rt=R.get(THOUGHTS)?.p,bt=B.get(THOUGHTS);
  giveIds(rt?.list,bt?.list,S.inbox);
- for(const v of[...rt?.list||[],...bt?.list||[]]){if(v.hz){const h=horizon(v.hz);if(h)v.h=h;delete v.hz}if(v.pj){const p=project(v.pj);if(p)v.p=p;delete v.pj}}
+ for(const v of[...rt?.list||[],...bt?.list||[]]){name(v);if(v.pj){const p=project(v.pj);if(p)v.p=p;delete v.pj}}
  const stems={};for(const{p}of R.values())if(p.id)stems[p.base.toLowerCase()]=p.id;
  for(const p of[...[...R.values()].map(e=>e.p),...copies.map(e=>e.p),...B.values(),...L.values()])if(p.cells){
   if(p.pj)p.p=project(p.pj);
-  for(const k in p.cells){const v=p.cells[k];if(v.hz){const h=horizon(v.hz);if(h)v.h=h;delete v.hz}}
+  for(const k in p.cells){name(p.cells[k])}
   if(!p.parentId&&p.parentName)p.parentId=stems[p.parentName.toLowerCase()]||'';
  }
 

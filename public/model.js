@@ -58,12 +58,20 @@ export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.
 export const HEX=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9]{1,40}$/i, KEY=/^(g|p[0-7]|a[0-7][0-7])$/;
 export const cleanName=n=>n.replace(/[{}\n\r]/g,'');
 export const str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
-/* Lists (l) and paths (w) are both arrays of {t:name, s:items}, an item being {t,n}. In a path, h:1 marks where the person is now. Blank rows are dropped. */
+/* Lists (l) and paths (w) are both arrays of {t:name, s:items}, and an item can hold what a square can: text t, notes n,
+   feeling s, colour c, links u, horizon z (h is taken), and lists and paths of its own, to any depth. x is the id of a chart it opens into. In a path, h:1 marks where the person is now.
+   Blank rows are dropped. */
 export function tidy(list,path){
  if(!Array.isArray(list))return[];let here=false;
- return list.filter(i=>i&&(str(i.t,400).trim()||str(i.n,20000).trim())).map(i=>{const o={},t=str(i.t,400).trim(),n=str(i.n,20000);
-  if(t)o.t=t;if(n.trim())o.n=n;if(path&&i.h&&!here){o.h=1;here=true}return o});
+ return list.filter(i=>i&&typeof i==='object').map(i=>{const o={},t=str(i.t,400).trim(),n=str(i.n,20000),l=tidyGroups(i.l),w=tidyGroups(i.w,true);
+  if(t)o.t=t;if(n.trim())o.n=n;if(l.length)o.l=l;if(w.length)o.w=w;if(typeof i.x==='string'&&ID.test(i.x))o.x=i.x;
+  const u=tidyLinks(i.u);if(u.length)o.u=u;if(!filled(o))return null;
+  if(isFeeling(i.s))o.s=i.s;if(HEX.test(i.c))o.c=i.c.toLowerCase();if(typeof i.z==='string'&&ID.test(i.z))o.z=i.z;if(str(i.hz,80))o.hz=str(i.hz,80);
+  if(path&&i.h&&!here){o.h=1;here=true}return o}).filter(Boolean);
 }
+/* Web addresses only, so that a link can never run anything. */
+export const LINK=/^https?:\/\/[^\s<>"]+$/i;
+export const tidyLinks=u=>Array.isArray(u)?[...new Set(u.filter(x=>typeof x==='string'&&x.length<=2000&&LINK.test(x)))].slice(0,50):[];
 /* Before there could be several, l and w each held one list of items directly. */
 export function tidyGroups(w,path){
  if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
@@ -78,6 +86,8 @@ function tidyCell(v,horizons){
  if(isFeeling(v.s))o.s=v.s;
  if(horizons.some(h=>h.id===v.h))o.h=v.h;
  const l=tidyGroups(v.l),w=tidyGroups(v.w,true);if(l.length)o.l=l;if(w.length)o.w=w;
+ const u=tidyLinks(v.u);if(u.length)o.u=u;
+ eachItem(o,i=>{delete i.hz;if(i.z&&!horizons.some(h=>h.id===i.z))delete i.z});
  return o;
 }
 export function normalise(r){
@@ -132,8 +142,22 @@ export const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 export const chartsAt=(c,k)=>{const t=addr(c,k);return k==='g'?[]:all().filter(x=>x.parent&&same(addr(x.parent.c,x.parent.k),t))};
 export const kids=c=>all().filter(x=>x.parent?.c===c);
 export const isAt=(x,c,k)=>x.parent&&x.parent.c===c&&x.parent.k===k;
-export const filled=v=>!!(v&&(v.t||v.n||v.l||v.w));
-const words=v=>JSON.stringify([v.t,v.n,v.l,v.w]);
+export const filled=v=>!!(v&&(v.t||v.n||v.l||v.w||v.u||v.x));
+const words=v=>JSON.stringify([v.t,v.n,v.l,v.w,v.u]);
+
+/* ---------- Items within items ----------
+   A place is where something lives: a square {c,k} or a loose item {loose}, then a path of [l or w, which one, which item]. */
+export function eachItem(v,fn,path=[]){for(const f of['l','w'])(v[f]||[]).forEach((p,i)=>p.s.forEach((x,n)=>{const at=[...path,[f,i,n]];fn(x,at);eachItem(x,fn,at)}))}
+export const eachPlace=fn=>{for(const c of Object.keys(S.charts).sort())for(const k of Object.keys(S.charts[c].cells).sort())if(same(addr(c,k),[c,k]))fn(S.charts[c].cells[k],{c,k});
+ for(const v of[...S.inbox].sort((a,b)=>a.id<b.id?-1:1))fn(v,{loose:v.id})};
+/* Charts that items open into: Map of chart id -> the item's place. If two items name one chart, the first holds it.
+   A chart that ends up inside itself is let go, so everything stays reachable. */
+export function holders(){
+ const m=new Map();
+ eachPlace((v,at)=>eachItem(v,(i,path)=>{const x=S.charts[i.x];if(x&&!x.parent&&!m.has(i.x))m.set(i.x,{...at,path})}));
+ for(const id of[...m.keys()]){const seen=new Set();for(let c=id;c&&!seen.has(c);c=S.charts[c].parent?.c||m.get(c)?.c){seen.add(c);const up=S.charts[c].parent?.c||m.get(c)?.c;if(up===id){m.delete(id);break}}}
+ return m;
+}
 export function make(parent,link){const id=uid();S.charts[id]={id,parent,link,cells:{},fm:[]};return S.charts[id]}
 
 /* Change how a chart is tied to its parent. Returns the chart to show, or null if cancelled. */
@@ -186,7 +210,7 @@ export function swapPillars(c,j,m){const x=S.charts[c];
  if(x.link==='block')return swapSquares(x.parent.c,+x.parent.k[1],j,m);
  swapKeys(x.cells,'p'+j,'p'+m);swapUnder(c,j,m)}
 export const canSwap=(a,b)=>a!==b&&a[0]===b[0]&&(a[0]==='p'||(a[0]==='a'&&a[1]===b[1]));
-export const under=id=>kids(id).flatMap(x=>[x.id,...under(x.id)]);
+export const under=(id,H=holders())=>[...kids(id).map(x=>x.id),...[...H].filter(([,h])=>h.c===id).map(([x])=>x)].flatMap(x=>[x,...under(x,H)]);
 
 /* ---------- Moving one square inside another ----------
    ring() is the eight squares around a square, as [chart, keys]. The centre has the pillars, and a pillar has
@@ -247,22 +271,143 @@ export async function putInside(c,a,b){
  return await relocate(c,a,at)?at:null;
 }
 
+/* ---------- Turning one kind of thing into another ----------
+   Everything keeps its contents. All of these change S at once, and the caller makes the undo step. */
+const keep=v=>Object.fromEntries(Object.entries(v).filter(([,x])=>Array.isArray(x)?x.length:x));
+export const toItem=({h,id,p,...v})=>keep({...v,z:h});
+export const toCell=({h,z,x,...i})=>keep({...i,h:z});
+export const getAt=p=>(p.path||[]).reduce((v,[f,i,n])=>v?.[f]?.[i]?.s[n],p.loose?S.inbox.find(x=>x.id===p.loose):cell(p.c,p.k));
+/* Pass null to take an item or a loose thing away. */
+export function setAt(p,nv){
+ nv&&=keep(nv);
+ const at=(v,[[f,i,n]=[],...rest])=>f===undefined?nv:{...v,[f]:v[f].map((g,a)=>a!==i?g:{...g,s:g.s.flatMap((x,b)=>{if(b!==n)return[x];const y=at(x,rest);return y?[y]:[]})}).filter(g=>nv||g.t||g.s.length||g.f||g.$)};
+ const v=at(getAt({...p,path:[]}),p.path||[]);
+ if(!p.loose)put(p.c,p.k,v||{});else S.inbox=v?S.inbox.map(x=>x.id===p.loose?{...keep(v),id:x.id}:x):S.inbox.filter(x=>x.id!==p.loose);
+}
+/* Take a square with everything around and beneath it, as one item. The squares around it become its first list.
+   A chart that shares squares with it is part of that; any other chart of its own stays a chart. */
+export function lift(c,k){
+ const own=chartsAt(c,k),r=ring(c,k),v=toItem(cell(c,k)),inner=r?r[1].map(q=>lift(r[0],q)).filter(filled):[];
+ for(const x of own)if(x.link==='block')delete S.charts[x.id];
+ else{const g=x.link==='goal'?keep({t:v.t}):x.cells.g;x.parent=null;x.link='none';if(g&&Object.keys(g).length)x.cells.g=g;
+  if(v.x)inner.push(keep({t:x.cells.g?.t,x:x.id}));else v.x=x.id}
+ put(c,k,{});
+ return keep({...v,l:[...(inner.length?[{s:inner}]:[]),...v.l||[]]});
+}
+export function takeAway(at){
+ if(!at.loose&&!at.path?.length)return lift(at.c,at.k);
+ const v=getAt(at);setAt(at,null);
+ return at.path?.length?(({h,...i})=>i)(v):toItem(v);
+}
+const start=s=>s.length&&!s.some(i=>i.h)?[{...s[0],h:1},...s.slice(1)]:s; // a path begins somewhere
+const join=(a,b)=>[a,b].filter(Boolean).join('\n\n');
+export const blend=(v,w)=>keep({...v,...keep(w),n:w.n&&v.n&&w.n.includes(v.n)?w.n:join(w.n,v.n),l:[...w.l||[],...v.l||[]],w:[...w.w||[],...v.w||[]],u:tidyLinks([...w.u||[],...v.u||[]])});
+/* The 3×3 around a pillar, or a whole chart, becomes a list or path (f) of whatever it belongs to: a square, an item, or
+   a new loose item when it stood alone. Returns that place, with f and which one it is. */
+export function foldArea(c,k,f){
+ const s=EIGHT.map(j=>lift(c,'a'+k[1]+j)).filter(filled);
+ for(const x of chartsAt(c,k))if(x.link==='block')delete S.charts[x.id];
+ const v=cell(c,k),all=[...v[f]||[],{s:f==='w'?start(s):s}];put(c,k,{...v,[f]:all});
+ return{c,k,f,i:all.length-1};
+}
+/* Is there anything in the squares inside this one? */
+export const hasInside=(c,k)=>k!=='g'&&(around(c,k).length>0||chartsAt(c,k).length>0);
+/* The same for whatever is inside a square, wherever those squares live. */
+export function foldInside(c,k,f){
+ if(k[0]==='p'&&around(c,k).length)return foldArea(c,k,f);
+ const own=chartsAt(c,k)[0];if(own)return foldChart(own.id,f);
+ const r=ring(c,k),s=r[1].map(q=>lift(r[0],q)).filter(filled),v=cell(c,k),all=[...v[f]||[],{s:f==='w'?start(s):s}];
+ put(c,k,{...v,[f]:all});return{c,k,f,i:all.length-1};
+}
+export function foldChart(id,f){
+ const x=S.charts[id];if(x.link==='block')return foldArea(x.parent.c,x.parent.k,f);
+ const at=x.parent||holders().get(id),g=x.link==='none'?x.cells.g||{}:{};
+ let s=EIGHT.map(i=>lift(id,'p'+i)).filter(filled);if(f==='w')s=start(s);
+ delete S.charts[id];
+ if(!at){const loose=uid();S.inbox.unshift(keep({...g,id:loose,p:x.p,[f]:[...(s.length?[{s}]:[]),...g[f]||[]]}));return{loose,f,i:0}}
+ const place=at.path?at:{c:at.c,k:at.k},v=getAt(place),{t,...rest}=at.path?toItem(g):g,b=blend(rest,v),named=t&&t.trim()!==(v.t||'').trim()?{t:t.slice(0,100)}:{};
+ if(b.x===id)delete b.x;
+ b[f]=[...b[f]||[],...(s.length||named.t?[{...named,s}]:[])];setAt(place,b);
+ return{...place,f,i:Math.max(0,b[f].length-1)};
+}
+/* The eight squares a list would turn into, as [chart, keys], or null when a new chart is needed. */
+function slots(at){
+ if(at.path?.length){const x=getAt(at).x;return Object.hasOwn(S.charts,x||'')?[x,EIGHT.map(i=>'p'+i)]:null}
+ if(at.loose)return null;
+ const own=at.k[0]==='a'&&chartsAt(at.c,at.k)[0];
+ return own?[own.id,EIGHT.map(i=>'p'+i)]:ring(at.c,at.k);
+}
+/* How many items there are, and how many squares are free for them. */
+export function canUnfold(at,f,i){const s=slots(at),n=getAt(at)[f][i].s.length,free=s?s[1].filter(k=>isFree(s[0],k)).length:8;return{n,free,ok:n>0&&n<=free}}
+export const above=c=>{const r=new Set(),H=holders();for(;c&&!r.has(c);c=S.charts[c]?.parent?.c||H.get(c)?.c)r.add(c);return r};
+/* Put an item in a square. With deep, its unnamed list of up to eight goes back into the squares around it. */
+export function plant(i,c,k,deep){
+ const l=i.l||[],j=deep&&k[0]==='p'?l.findIndex(g=>!g.t&&g.s.length<9):-1,x=Object.hasOwn(S.charts,i.x||'')&&S.charts[i.x];
+ put(c,k,blend(toCell({...i,l:l.filter((_,n)=>n!==j)}),cell(c,k)));
+ if(x&&!x.parent&&!above(c).has(x.id)){
+  const g=x.cells.g||{},sameText=(g.t||'')===(i.t||'')&&Object.keys(g).every(q=>q==='t');
+  x.parent={c,k};x.link=sameText?'goal':'none';if(sameText)delete x.cells.g;delete x.p}
+ if(j>=0)l[j].s.forEach((s,n)=>plant(s,c,'a'+k[1]+n));
+}
+/* A list or path becomes the squares inside whatever it belongs to. Returns the chart and a square to show. */
+export function unfold(at,f,i){
+ const v=getAt(at),g=v[f][i],named=g.t&&!/^(List|Path) \d+$/.test(g.t)&&g.t!==v.t;
+ const rest={...v,[f]:v[f].filter((_,j)=>j!==i)};
+ if(named&&(v.t||!at.loose||at.path?.length))rest.n=join(v.n,`From the ${f==='l'?'list':'path'} “${g.t}”.`);
+ let s=slots(at);
+ if(at.loose&&!at.path?.length){const x=make(null,'none'),{id,p,...c}=rest;x.cells.g=keep({...c,t:v.t||g.t||''});if(p)x.p=p;S.inbox=S.inbox.filter(y=>y.id!==at.loose);s=[x.id,EIGHT.map(j=>'p'+j)]}
+ else{
+  if(!s&&at.path?.length){const x=make(null,'none');x.cells.g=keep({t:v.t});rest.x=x.id;s=[x.id,EIGHT.map(j=>'p'+j)]}
+  setAt(at,rest);
+  if(!s)s=[makeOwn(at.c,at.k).id,EIGHT.map(j=>'p'+j)]}
+ const free=s[1].filter(k=>isFree(s[0],k));
+ g.s.forEach((x,n)=>plant(x,s[0],free[n],true));
+ return[s[0],free[0]];
+}
+/* A list becomes a path, or the other way round. Returns which one it now is. */
+export function turnGroup(at,f,i){
+ const v=getAt(at),o=f==='l'?'w':'l',g=v[f][i];
+ setAt(at,{...v,[f]:v[f].filter((_,j)=>j!==i),[o]:[...v[o]||[],{...g,s:o==='w'?start(g.s):g.s.map(({h,...x})=>x)}]});
+ return(v[o]||[]).length;
+}
+/* Move anything to the end of a list or path: to is a place with f and i. Returns where it went, or null if that is inside itself. */
+export function intoGroup(from,to){
+ const snap=JSON.stringify(S);getAt(to)[to.f][to.i].$=1;const it=takeAway(from);let hit=null;
+ const look=(v,at)=>['l','w'].forEach(f=>(v[f]||[]).forEach((g,i)=>{if(g.$){delete g.$;hit={...at,f,i,row:g.s.push(it)-1}}}));
+ eachPlace((v,at)=>{look(v,at);eachItem(v,(x,path)=>look(x,{...at,path}))});
+ if(!hit){setS(JSON.parse(snap));return null}
+ return hit;
+}
+export function toLoose(from){
+ const{x,...i}=takeAway(from),id=uid(),v=toCell(i);
+ if(x)v.l=[{s:[keep({t:i.t||nameOf(x),x})]},...v.l||[]]; // its chart stays one step away
+ S.inbox.unshift({id,...v});return id;
+}
+
 /* ---------- Feelings beneath a square ----------
    Returns a lookup: (chart, key) -> Map of everything felt inside that square, however many charts down.
-   It indexes the charts once and remembers each answer, so make a new one after any change. */
+   It indexes the charts once and remembers each answer, so make a new one after any change.
+   Each is {n:feeling, t:text} with its place, and for a path also i (which one) and of (what it belongs to). */
+const placeId=p=>(p.loose||addr(p.c,p.k).join())+(p.path||[]).map(s=>'/'+s.join('.')).join('');
+export function ownFeelings(v,at,out){const q=placeId(at);
+ if(v.s)out.set(q,{n:v.s,...at,t:v.t});
+ (v.w||[]).forEach((p,i)=>p.f&&out.set(q+','+i,{n:p.f,...at,t:p.t||'Path '+(i+1),i,of:v.t}))}
 export function feelingsWithin(){
  const at=new Map(),memo=new Map(),id=(c,k)=>addr(c,k).join();
  for(const x of all())if(x.parent){const q=id(x.parent.c,x.parent.k);at.set(q,[...at.get(q)||[],x])}
- const own=(c,k,out)=>{const v=cell(c,k),[a,b]=addr(c,k),q=a+','+b;
-  if(v.s)out.set(q,{n:v.s,c:a,k:b,t:v.t});
-  (v.w||[]).forEach((p,i)=>p.f&&out.set(q+','+i,{n:p.f,c:a,k:b,t:p.t||'Path '+(i+1),i,of:v.t}))};
+ const own=(c,k,out)=>{const[a,b]=addr(c,k);ownFeelings(cell(c,k),{c:a,k:b},out)};
+ const add=(c,k,out)=>{own(c,k,out);for(const[q,f]of inside(c,k))out.set(q,f)};
+ const beneath=(v,at,out)=>{
+  const open=x=>{if(Object.hasOwn(S.charts,x||''))for(const k of['g',...EIGHT.map(i=>'p'+i)])add(x,k,out)};open(v.x);
+  eachItem(v,(i,path)=>{ownFeelings(i,{...at,path:[...at.path||[],...path]},out);open(i.x)});return out};
  const inside=(c,k)=>{
   const q=id(c,k);if(memo.has(q))return memo.get(q);
-  const out=new Map(),[a,b]=addr(c,k),charts=at.get(q)||[],next=[];memo.set(q,out);
+  const out=new Map(),[a,b]=addr(c,k),charts=at.get(q)||[],next=[];memo.set(q,out);beneath(cell(c,k),{c:a,k:b},out);
   if(b[0]==='p')next.push(...EIGHT.map(i=>[a,'a'+b[1]+i]));
   if(b[0]==='a')for(const x of at.get(id(a,'p'+b[1]))||[])if(x.link==='block')next.push(...EIGHT.map(i=>[x.id,'a'+b[2]+i]));
-  for(const x of charts){if(x.link==='none')own(x.id,'g',out);next.push(...EIGHT.map(i=>[x.id,'p'+i]))}
-  for(const[y,j]of next){own(y,j,out);for(const[w,f]of inside(y,j))out.set(w,f)}
+  for(const x of charts){if(x.link==='none')add(x.id,'g',out);next.push(...EIGHT.map(i=>[x.id,'p'+i]))}
+  for(const[y,j]of next)add(y,j,out)
   return out};
+ inside.item=(v,at)=>beneath(v,at,new Map());
  return inside;
 }

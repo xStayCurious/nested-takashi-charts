@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,toLoose,tidyLinks,filled} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -46,6 +46,8 @@ async function attempt(fn){
  if(r){joinRings();past.push(snap);future=[];lastTag='';save()}else setS(JSON.parse(snap));
  return r;
 }
+/* The same for a change that happens at once. fn returns nothing when it can't be done. */
+function turnTo(fn){const snap=JSON.stringify(S),r=fn();if(!r){setS(JSON.parse(snap));return null}joinRings();past.push(snap);future=[];lastTag='';save();return r}
 /* ---------- Drawing helpers ---------- */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt()+';');
@@ -53,14 +55,17 @@ const inkOn=h=>{const[r,g,b]=[1,3,5].map(i=>{const v=parseInt(h.slice(i,i+2),16)
 const colour=(c,k)=>cell(c,k).c||(k==='g'?GOAL:k[0]==='p'?PALETTES[S.prefs.palette][k[1]]:colour(c,'p'+k[1]));
 const paint=(c,k)=>{const h=colour(c,k);return`--c:${h};--t:${inkOn(h)}`};
 const NEST='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1"/><path d="M4.3 1v10M7.7 1v10M1 4.3h10M1 7.7h10" stroke-width=".9"/></svg>';
+const undos=()=>[['undo','Undo',past],['redo','Redo',future]].map(([f,name,l])=>`<button class="bare ${ui.words?'':'pic'}" data-do="${f}" aria-label="${name}" title="${name}" ${l.length?'':'disabled'}>${ui.words?name:ICONS[f]}</button>`).join('');
 const term=k=>S.prefs.terms[k[0]];
 const svg=d=>`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 /* Nine small squares, with the ones shared with the parent filled in. */
 const nine=full=>svg([0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${3+i%3*6.6}" y="${3+(i/3|0)*6.6}" width="4.8" height="4.8" rx="1" stroke-width="1.3" ${full(i)?'fill="currentColor"':'opacity=".6"'}/>`).join(''));
-const ICONS={full:svg('<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>'),
+const ICONS={turn:svg('<path d="M4 9h14M14 5l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>'),full:svg('<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>'),
  one:svg('<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor"/>'),
  out:svg('<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
  read:svg('<path d="M12 6.5C10 5 7 4.5 3 4.5v13.500c4 0 7 .5 9 2 2-1.500 5-2 9-2V4.500c-4 0-7 .5-9 2zM12 6.500V20"/>'),
+ undo:svg('<path d="M8.5 5L4 9.5 8.5 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9"/>'),redo:svg('<path d="M15.5 5L20 9.5 15.5 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5"/>'),
+ u:svg('<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>'),
  none:nine(()=>false),goal:nine(i=>i===4),block:nine(()=>true),
  l:svg('<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),w:svg('<path d="M6 8v8"/><circle cx="6" cy="5" r="2.6" fill="currentColor"/><circle cx="6" cy="19" r="2.6"/><path d="M13 5h8M13 19h8"/>'),
  link:svg('<path d="M10 13.500a4.500 4.500 0 0 0 6.600.4l3-3a4.500 4.500 0 0 0-6.400-6.400l-1.300 1.300M14 10.500a4.500 4.500 0 0 0-6.600-.4l-3 3a4.500 4.500 0 0 0 6.400 6.400l1.300-1.300"/>')};
@@ -78,7 +83,7 @@ const FEEL=['',svg('<circle cx="12" cy="12" r="6.5" stroke-width="2.8"/>'),svg('
  svg('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor"/>')];
 /* What is felt further in. Only feelings that ask for something show on the square; At home and Resting stay quiet. */
 const ASKS=[4,1,2,5];
-let within=feelingsWithin();
+let within=feelingsWithin(),held=holders(); // held: charts that belong to an item in a list or path
 const asksInChart=c=>{const f=feelingsWithin(),n=new Set(['g',...EIGHT.map(i=>'p'+i)].flatMap(k=>[cell(c,k).s,...(k==='g'?[]:[...f(c,k).values()].map(x=>x.n))]));return ASKS.filter(x=>n.has(x))};
 const asksIn=(c,k)=>{if(k==='g')return[];const f=[...within(c,k).values()];return ASKS.filter(n=>f.some(x=>x.n===n))};
 const withinMark=a=>a.length?`<span class="within" title="Inside: ${a.map(n=>FEELINGS[n]).join(', ')}">${a.map(n=>n===4?FEEL[4].replace('class="ic','class="love ic'):FEEL[n]).join('')}</span>`:'';
@@ -93,7 +98,7 @@ const KIND={l:'List',w:'Path'},count=(n,w)=>n+' '+w+(n===1?'':'s'),hereIn=w=>w?.
 /* Small marks on a square: how long its list is, and how far along its path. */
 const steps=w=>{const l=w[0].s;return w.length>1&&w.length<7&&w.some(p=>p.f)?ICONS.w+w.map(p=>p.f?`<q>${FEEL[p.f]}</q>`:'<q>·</q>').join(''):w.length>1||!l.length?ICONS.w+w.length:l.length<7?`<s>${l.map((_,i)=>`<u${i<=hereIn(l)?' class="on"':''}></u>`).join('')}</s>`:`${ICONS.w}${hereIn(l)+1}/${l.length}`};
 const total=l=>l.reduce((n,p)=>n+p.s.length,0);
-const kinds=v=>v.l||v.w?`<em class="kind">${v.l?`<span title="${v.l.length>1?'Lists':'List'}">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span title="${v.w.length>1?'Paths':'Path'}">${steps(v.w)}</span>`:''}</em>`:'';
+const kinds=v=>v.l||v.w||v.u?`<em class="kind">${v.l?`<span title="${v.l.length>1?'Lists':'List'}">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span title="${v.w.length>1?'Paths':'Path'}">${steps(v.w)}</span>`:''}${v.u?`<span title="${count(v.u.length,'link')}">${ICONS.u}</span>`:''}</em>`:'';
 /* In the 3×3 view the centre is a way in: tapping one of the eight areas opens its own 3×3. */
 const zooms=pos=>(pos/9|0)===4&&pos!==40&&!!text(ui.chart,keyAt(pos));
 const inside=(c,k)=>`<em class="in" aria-hidden="true">${[0,1,2,3,4,5,6,7,8].map(i=>`<u${i===4||text(c,'a'+k[1]+ringOf(i))?' class="on"':''}></u>`).join('')}</em>`;
@@ -101,9 +106,11 @@ const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).j
 
 function drawChart(){
  const c=ui.chart,x=S.charts[c],trail=[];
- for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
+ for(let id=c;;){const p=S.charts[id].parent,h=held.get(id);
+  if(p)id=p.c;else if(h){trail.unshift(`<button data-do="jump" ${attrs(h)}>${esc(getAt(h).t||'Item')}</button>`);if(!h.c)break;id=h.c}else break;
+  trail.unshift(`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>`)}
  let h=`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}
- <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>${trail.length?`<nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>`:''}
+ ${undos()}${chip()}</div>${trail.length?`<nav class="crumbs" aria-label="Parent charts">${trail.join('/')}/</nav>`:''}
  <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}
  <button id="words" role="switch" aria-checked="${!ui.words}" data-do="words" aria-label="Show icons instead of words" title="Words or icons"><span>abc</span><u></u>${ICONS.full}</button></div>`;
  if(x.parent){
@@ -121,28 +128,63 @@ function drawChart(){
 /* The whole chart as a page: only what has been written, with nested squares under the ones they grew from. */
 function drawRead(c){
  const say=n=>n?`<p class="n">${esc(n)}</p>`:'';
- const rows=v=>(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${say(i.n)}</li>`).join('')}</ul>`:'')).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${say(i.n)}</li>`).join('')}</ol>`:'')).join('');
+ const more=i=>`${i.s?` <small class="said">${FEEL[i.s]}${FEELINGS[i.s]}</small>`:''}${S.charts[i.x]?` <button class="open" data-do="go" data-id="${i.x}" aria-label="Open the chart for ${esc(i.t||'this item')}">Open chart</button>`:''}${say(i.n)}${rows(i)}`;
+ const rows=v=>linkList(v)+(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${more(i)}</li>`).join('')}</ul>`:'')).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${more(i)}</li>`).join('')}</ol>`:'')).join('');
  const tags=(v,k)=>{const h=S.horizons.find(h=>h.id===v.h),o=chartsAt(c,k).filter(x=>x.id!==c);
   return(h?` <small><span class="dot o" style="--c:${h.color}"></span> ${esc(h.name)}</small>`:'')+(v.s?` <small class="said">${FEEL[v.s]}${FEELINGS[v.s]}</small>`:'')+(o.length?` <button class="open" data-do="go" data-id="${o[0].id}" aria-label="Open the chart for ${esc(v.t||'this square')}">Open chart</button>`:'')};
  const parts=EIGHT.map(i=>{
   const p=cell(c,'p'+i),deep=chartsAt(c,'p'+i).find(x=>x.link==='block'&&isAt(x,c,'p'+i));
   const items=EIGHT.map(j=>{const k='a'+i+j,v=cell(c,k),sub=deep?EIGHT.map(q=>text(deep.id,'a'+j+q)).filter(Boolean):[];
-   return v.t||v.n||v.l||v.w||sub.length?`<li><span>${esc(v.t||'Untitled')}</span>${tags(v,k)}${say(v.n)}${rows(v)}${sub.length?`<ul>${sub.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</li>`:''}).join('');
-  return p.t||p.n||p.l||p.w||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${rows(p)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
+   return filled(v)||sub.length?`<li><span>${esc(v.t||'Untitled')}</span>${tags(v,k)}${say(v.n)}${rows(v)}${sub.length?`<ul>${sub.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</li>`:''}).join('');
+  return filled(p)||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${rows(p)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
  return`<article class="read">${say(cell(c,'g').n)}${rows(cell(c,'g'))}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
 }
 const bar=t=>`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}${chip()}</div><div class="head"><h1>${t}</h1></div>`;
-/* ---------- Loose items and projects ----------
-   A loose item holds whatever a square can. `loose` is the one that is open; while it is, the list, path,
-   feeling and note controls work on it instead of on a square. */
-let loose='',placing='',project='',newKind='t';
+/* ---------- What is open ----------
+   A square, a loose item, and any item in a list or path can all hold the same things. `loose` is the loose item that is open,
+   and `deep` the steps from there (or from the selected square) down to an item. The list, path, feeling and note controls work on
+   whatever that leads to. Each step remembers its text, to find its item again after an undo or a change from another device. */
+let loose='',deep=[],placing=null,project='',newKind='t';
 const looseItem=id=>S.inbox.find(x=>x.id===id),projectOf=id=>S.projects.find(p=>p.id===id);
-const cur=()=>loose?looseItem(loose)||{}:cell(ui.chart,keyAt(sel));
-const curTag=()=>loose||ui.chart+keyAt(sel);
+const curPlace=()=>({...(loose?{loose}:{c:ui.chart,k:keyAt(sel)}),path:deep.map(s=>s.at)});
+const cur=()=>getAt(curPlace())||{};
+const curTag=()=>(loose||ui.chart+keyAt(sel))+deep.map(s=>s.at.join('.')).join('/');
 const only=v=>Object.fromEntries(Object.entries(v).filter(([,x])=>Array.isArray(x)?x.length:x));
-function setCur(v){if(loose)S.inbox=S.inbox.map(x=>x.id===loose?{...only(v),id:x.id}:x);else put(ui.chart,keyAt(sel),v)}
+function setCur(v){setAt(curPlace(),only(v));if(deep.length)deep.at(-1).t=(v.t||'').trim()}
+const stepsTo=p=>(p.path||[]).map((at,n)=>({at:[...at],t:(getAt({...p,path:p.path.slice(0,n+1)})?.t||'').trim()}));
+function findDeep(){
+ const base=loose?{loose}:{c:ui.chart,k:keyAt(sel)},ok=[];
+ for(const s of deep){const v=getAt({...base,path:ok.map(q=>q.at)}),[f,i,n]=s.at,is=x=>x&&(x.t||'').trim()===s.t;
+  if(!is(v?.[f]?.[i]?.s[n])){let hit=null;v?.[f]?.forEach((g,a)=>g.s.forEach((x,b)=>{if(!hit&&is(x))hit=[f,a,b]}));if(hit)s.at=hit;else if(!v?.[f]?.[i]?.s[n])break}
+  ok.push(s)}
+ if(ok.length<deep.length){deep=ok;ui.page='loose'}
+}
+/* A place as attributes, for a button that goes there. */
+const attrs=p=>[p.loose?`data-loose="${p.loose}"`:`data-id="${p.c}" data-k="${p.k}"`,p.path?.length?`data-path="${p.path.map(s=>s.join('.')).join('/')}"`:'',p.i===undefined?'':`data-n="${p.i}"`].join(' ');
+const placeOf=d=>({...(d.loose?{loose:d.loose}:{c:d.id,k:d.k}),path:(d.path||'').split('/').filter(Boolean).map(s=>{const[f,i,n]=s.split('.');return[f,+i,+n]}),...(d.n===undefined?{}:{f:'w',i:+d.n})});
+/* Go to a place: a square, an item, one of its lists or paths (f, i), or a line in that (row). */
+function visit(p){
+ const steps=stepsTo(p);$('#toast').hidden=true;document.body.classList.remove('nav');
+ if(p.loose)loose=p.loose;
+ else{
+  if(ui.view==='read'||ui.view==='out')ui.view=innerWidth<700?'one':'full';
+  if(placing||!steps.length&&!p.f){go(p.c,posOf(p.k,true));if(!placing)sheet(true);return}
+  loose='';ui.chart=p.c;sel=posOf(p.k,true)}
+ deep=steps;ui.page='loose';
+ if(p.f){openItems(p.f,p.i);if(p.row!==undefined)showRow(p.row)}else{sheet(false);render();$('#main').scrollTop=0}
+}
+const paintOf=p=>{const v=getAt(p);return v?.c&&p.path?.length?`--c:${v.c};--t:${inkOn(v.c)}`:p.loose?looseTint(looseItem(p.loose)):paint(p.c,p.k)};
+const whereOf=e=>{if(e.i!==undefined)return'Path in '+(e.of||'a square');
+ if(e.path?.length){const s=e.path.at(-1),v=getAt({...e,path:e.path.slice(0,-1)}),g=v[s[0]][s[1]];return[v.t,g.t].filter(Boolean).join(' › ')||KIND[s[0]]}
+ return e.loose?projectOf(looseItem(e.loose).p)?.name||'Loose thoughts':whereIs(e.c,e.k)};
+const placeRow=(e,t,icon='<span class="dot"></span>')=>`<button class="li" style="${paintOf(e)}" data-do="jump" ${attrs(e)}>${icon}<span>${esc(t||'(no title)')}</span><small>${esc(whereOf(e))}</small></button>`;
+/* What a line in a list holds beyond its text. */
+const itemMarks=(i,at)=>{const asks=ASKS.filter(n=>[...within.item(i,at).values()].some(f=>f.n===n));
+ return i.s||i.l||i.w||i.u||S.charts[i.x]||asks.length||i.c?`<em class="has" style="${i.c?`--c:${i.c}`:''}">${i.c?'<span class="dot"></span>':''}${i.s?`<span title="${FEELINGS[i.s]}">${FEEL[i.s]}</span>`:''}${withinMark(asks)}${i.l?`<span title="${count(i.l.length,'list')}">${ICONS.l}${total(i.l)}</span>`:''}${i.w?`<span title="${count(i.w.length,'path')}">${ICONS.w}${i.w.length>1?i.w.length:''}</span>`:''}${S.charts[i.x]?`<span title="Has its own chart">${ICONS.full}</span>`:''}${i.u?`<span title="${count(i.u.length,'link')}">${ICONS.u}</span>`:''}</em>`:''};
+const linkName=u=>{try{const x=new URL(u);return x.hostname.replace(/^www\./,'')+(x.pathname.length>1?x.pathname.replace(/\/$/,''):'')}catch{return u}};
+const linkList=(v,edit)=>v.u?`<div class="links">${v.u.map((u,n)=>`<span><a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${ICONS.u}<b>${esc(linkName(u))}</b></a>${edit?`<button class="bare" data-do="unlink" data-v="${n}" aria-label="Remove this link" title="Remove this link">${CROSS}</button>`:''}</span>`).join('')}</div>`:'';
 const looseTint=v=>{const h=projectOf(v.p)?.color||PALETTES[S.prefs.palette][0];return`--c:${h};--t:${inkOn(h)}`};
-const looseRow=v=>`<button class="li" style="${looseTint(v)}" data-do="loose" data-id="${v.id}"><span class="dot o"></span><span>${esc(v.t||v.l?.[0].t||v.l?.[0].s[0]?.t||v.w?.[0].t||v.n||'(no title)')}</span>${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${v.n?`<span class="ok" title="Has notes">${NOTE}</span>`:''}${v.l?`<span class="ok" title="List">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span class="ok" title="Path">${ICONS.w}${v.w.length>1?v.w.length:''}</span>`:''}</button>`;
+const looseRow=v=>`<button class="li" style="${looseTint(v)}" data-do="loose" data-id="${v.id}"><span class="dot o"></span><span>${esc(v.t||v.l?.[0].t||v.l?.[0].s[0]?.t||v.w?.[0].t||v.n||'(no title)')}</span>${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${v.n?`<span class="ok" title="Has notes">${NOTE}</span>`:''}${v.l?`<span class="ok" title="List">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span class="ok" title="Path">${ICONS.w}${v.w.length>1?v.w.length:''}</span>`:''}${v.u?`<span class="ok" title="Link">${ICONS.u}</span>`:''}</button>`;
 const KINDS=[['t','Thought','What’s on your mind?'],['l','List','Name the list'],['w','Path','Name the path']];
 const adder=p=>`<form id="addthought" data-p="${p}"><div class="seg">${KINDS.map(([v,l])=>`<button type="button" data-do="newkind" data-v="${v}" aria-pressed="${newKind===v}">${l}</button>`).join('')}</div>
  <div class="thought"><input id="newthought" aria-label="New ${KINDS.find(k=>k[0]===newKind)[1].toLowerCase()}" placeholder="${KINDS.find(k=>k[0]===newKind)[2]}" maxlength="400"><button class="main">Add</button></div></form>`;
@@ -152,27 +194,41 @@ function drawThoughts(){
  ${list.map(looseRow).join('')||'<p style="padding:20px 0">Nothing waiting.</p>'}</div>`;
 }
 const projectPick=p=>`<label>Project<select id="inproject"><option value="">None</option>${S.projects.map(x=>`<option value="${x.id}" ${x.id===p?'selected':''}>${esc(x.name||'Untitled project')}</option>`).join('')}<option value="+">New project…</option></select></label>`;
-const topBack=(act,label)=>`<div class="top keep"><button data-do="${act}" class="backto">← ${esc(label)}</button>${seek()}<button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>`;
+const topBack=(act,label)=>`<div class="top keep"><button data-do="${act}" class="backto">← ${esc(label)}</button>${seek()}${undos()}${chip()}</div>`;
+/* The way back up from an item inside other items. */
+const climb=()=>deep.length?`<nav class="crumbs" aria-label="Where this is"><button data-do="climb" data-v="0">${esc(getAt({...curPlace(),path:[]})?.t||'Start')}</button>/${deep.slice(0,-1).map((s,n)=>`<button data-do="climb" data-v="${n+1}">${esc(s.t||'Item')}</button>/`).join('')}</nav>`:'';
+const tint=v=>v.c?`--c:${v.c};--t:${inkOn(v.c)}`:loose?looseTint(looseItem(loose)):paint(ui.chart,keyAt(sel));
+const horizonPick=id=>`<label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===id?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>`;
+const colourPick=(v,now,what='')=>`<div><small>Colour${what}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${now}"></div></div>`;
+/* A loose item, or an item in any list or path, as a page of its own. */
 function drawLoose(){
- const v=cur();
- return topBack('closeloose',projectOf(v.p)?.name||'Loose thoughts')+`<div class="items one-loose" style="${looseTint(v)}">
+ const v=cur(),item=deep.length>0,at=curPlace();let back=projectOf(v.p)?.name||'Loose thoughts';
+ if(item){const[f,i]=deep.at(-1).at,up=getAt({...at,path:at.path.slice(0,-1)});back=wayName(up[f][i],i,f)}
+ if(shown!==curTag()){shown=curTag();more=insideOpen=false}
+ const x=item&&S.charts[v.x],has=S.horizons.find(h=>h.id===(item?v.z:v.h))?.name;
+ return topBack('closeloose',back)+climb()+`<div class="items one-loose" style="${tint(v)}">
  <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="Write a thought">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this')}
+ ${insideList([...within.item(v,at).values()])}${linkList(v,true)}${x?`<div class="drill glance"><h2>${ICONS.full}Chart</h2><button class="main" data-do="go" data-id="${v.x}">Open its chart</button></div>`:''}
  ${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}
- <div class="btns">${addWays(v)}</div>
+ <div class="btns">${addWays(v)}${item&&!x?`<button data-do="itemchart" class="add">${ICONS.full}Add a chart</button>`:''}</div>
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
- ${projectPick(v.p)}
- <div class="btns"><button class="main" data-do="placeloose">Place in a chart</button><button data-do="t2chart" data-id="${v.id}">Start a chart</button><button class="bare" data-do="tdel" data-id="${v.id}">Delete</button></div></div>`;
+ ${item?'':`${projectPick(v.p)}<div class="btns"><button class="main" data-do="placeloose">Place in a chart</button><button data-do="t2chart" data-id="${v.id}">Start a chart</button></div>`}
+ <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary><div class="btns">${extraBtns}</div>${horizonPick(item?v.z:v.h)}${colourPick(v,v.c||(loose?projectOf(looseItem(loose).p)?.color||PALETTES[S.prefs.palette][0]:colour(ui.chart,keyAt(sel))))}
+ <div class="btns"><button data-do="${item?'itemdrop':'tdel'}" ${item?'':`data-id="${v.id}"`}>Delete</button></div></details></div>`;
 }
+const extraBtns=`<button data-do="addlink" class="add">${ICONS.u}Add a URL</button><button data-do="turn" class="add">${ICONS.turn}Turn into…</button>`;
+/* Charts that stand on their own. One held by an item is listed under that item's chart. */
+const isTop=x=>!x.parent&&!held.get(x.id)?.c;
 function drawProject(){
- const p=projectOf(project),charts=all().filter(x=>!x.parent&&x.p===p.id),others=all().filter(x=>!x.parent&&x.p!==p.id),items=S.inbox.filter(v=>v.p===p.id);
- return`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}<button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
+ const p=projectOf(project),charts=all().filter(x=>isTop(x)&&x.p===p.id),others=all().filter(x=>isTop(x)&&x.p!==p.id),items=S.inbox.filter(v=>v.p===p.id);
+ return`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button>${seek()}${undos()}${chip()}</div>
  <div class="out" style="--c:${p.color}"><div class="pname"><input type="color" id="pcolour" value="${p.color}" aria-label="Project colour"><input id="pname" maxlength="60" aria-label="Project name" placeholder="Name this project" value="${esc(p.name)}"></div>
  <h2>Charts</h2>${charts.map(x=>`<div class="pair-row"><button class="li" data-do="go" data-id="${x.id}" style="--c:${colour(x.id,'g')}"><span class="dot"></span><span>${esc(nameOf(x.id))}</span>${withinMark(asksInChart(x.id))}</button><button class="bare tool" data-do="unproject" data-id="${x.id}" aria-label="Take ${esc(nameOf(x.id))} out of this project" title="Take out of this project">${CROSS}</button></div>`).join('')||'<p class="mute">No charts here yet.</p>'}
  <div class="btns"><button data-do="new" data-p="${p.id}">New chart</button>${others.length?`<select id="addchart" aria-label="Add a chart you already have"><option value="">Add one you have…</option>${others.map(x=>`<option value="${x.id}">${esc(nameOf(x.id))}</option>`).join('')}</select>`:''}</div>
  <h2>Thoughts, lists and paths</h2>${adder(p.id)}${items.map(looseRow).join('')||'<p class="mute">Nothing here yet.</p>'}
  <div class="btns" style="margin-top:36px"><button class="bare" data-do="delproject">Delete project</button></div></div>`;
 }
-function openLoose(id){loose=id;ui.page='loose';document.body.classList.remove('nav');sheet(false);render();$('#main').scrollTop=0}
+const openLoose=id=>visit({loose:id});
 function openProject(id){project=id;ui.page='project';document.body.classList.remove('nav');sheet(false);render();$('#main').scrollTop=0}
 /* target: a loose item's id or a chart's. */
 function setProject(target,p){mark();const x=looseItem(target)||S.charts[target];if(p)x.p=p;else delete x.p;save();render()}
@@ -182,17 +238,15 @@ function addProject(name){
  const id=uid();mark();S.projects.push({id,name:cleanName(name).replace(/["\\]/g,'').trim(),color:PALETTES[S.prefs.palette][S.projects.length%8]});$('#dlg').close();
  const x=projectFor&&(looseItem(projectFor)||S.charts[projectFor]);
  if(x){x.p=id;save();render()}else{save();openProject(id)}}
-/* Put a loose item's contents in a square, joined with anything already there. */
-function settle(id,c,k){
- const{id:_,p,...v}=looseItem(id),w=cell(c,k);
- put(c,k,{...v,...w,n:[w.n,v.n].filter(Boolean).join('\n\n'),l:[...w.l||[],...v.l||[]],w:[...w.w||[],...v.w||[]]});
- S.inbox=S.inbox.filter(x=>x.id!==id);if(loose===id)loose=''}
+/* Begin choosing a square for whatever is open. */
+function startPlacing(){placing={...curPlace(),t:cur().t||''};if(ui.view==='read'||ui.view==='out')ui.view=innerWidth<700?'one':'full';go(ui.chart)}
 async function placeAt(pos){
- const id=placing,c=ui.chart,k=keyAt(pos),name=text(c,k).trim(),what=looseItem(id).t||'This';
- if(!name){mark();settle(id,c,k);placing='';sel=pos;save();render();return toast('Placed.',true)}
+ const from=placing,c=ui.chart,k=keyAt(pos),name=text(c,k).trim(),v=getAt(from),what=v.t||'This';
+ const mine=new Set([v.x]);eachItem(v,i=>mine.add(i.x));if([...above(c)].some(x=>mine.has(x)))return toast('That chart is inside the thing you’re placing. Choose another one.');
+ if(!name){turnTo(()=>{plant(takeAway(from),c,k);return true});placing=null;sel=pos;render();return toast('Placed.',true)}
  const r=roomIn(c,k);if(r.full)return toast(`“${name}” is full. Choose another square.`);
  if(!await ask(`Put it inside “${name}”?`,`“${what}” will go in ${r.make?'a new chart for that square':'its next free square'}.`,[['','Cancel'],['y','Put inside','main']]))return;
- mark();const[x,q]=r.at||[makeOwn(c,k).id,'p0'];settle(id,x,q);placing='';sel=pos;save();render();toast(`Now inside “${name}”.`,true,x===c?'':x)}
+ const x=turnTo(()=>{const it=takeAway(from),[x,q]=r.at||[makeOwn(c,k).id,'p0'];plant(it,x,q);return x});placing=null;sel=pos;render();toast(`Now inside “${name}”.`,true,x===c?'':x)}
 function matches(test){
  const r=[];
  for(const x of all())for(const[k,v]of Object.entries(x.cells))if(same(addr(x.id,k),[x.id,k])&&test(v))r.push([x.id,k,v]);
@@ -200,9 +254,9 @@ function matches(test){
 }
 function drawList(){
  const hz=S.horizons.find(h=>h.id===ui.hz);
- const hit=v=>v.h===ui.hz,r=matches(hit);
- return bar(esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(whereIs(c,k))}</small></button>`).join('')+S.inbox.filter(hit).map(looseRow).join('')||`<p class="mute">Select a square and choose this horizon to see it here.</p>`}</div>`;
+ return bar(esc(hz?.name||'Horizon'))+`<div class="out">${inHorizon(ui.hz).map(e=>placeRow(e,e.t)).join('')||'<p class="mute">Select a square and choose this horizon to see it here.</p>'}</div>`;
 }
+function inHorizon(id){const r=[];eachPlace((v,at)=>{if(v.h===id)r.push({...at,t:v.t});eachItem(v,(i,path)=>{if(i.z===id)r.push({...at,path,t:i.t})})});return r}
 const whereIs=(c,k)=>k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c);
 /* ---------- Search ----------
    One box that finds anything with a name or a note and goes straight to it. */
@@ -212,24 +266,29 @@ const seek=()=>`<button class="seek" data-do="search" aria-label="Search everyth
 const plain=t=>(t||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 /* The names from the outermost chart down to a square, leaving out the square itself. */
 function trailOf(c,k){
- const r=k[0]==='a'?[text(c,'p'+k[1])]:[];if(k!=='g')r.unshift(nameOf(c));
- for(let x=S.charts[c];x.parent;x=S.charts[x.parent.c]){const{c:pc,k:pk}=x.parent;r.unshift(nameOf(pc),pk[0]==='a'?text(pc,'p'+pk[1]):'',text(pc,pk))}
- return r.filter((t,i)=>t&&t!==r[i-1]);
+ const r=k[0]==='a'?[text(c,'p'+k[1])]:[],p=S.charts[c].parent,h=held.get(c);if(k!=='g')r.unshift(nameOf(c));
+ return[...(p?[...trailOf(p.c,p.k),text(p.c,p.k)]:h?namesTo(h):[]),...r].filter((t,i,l)=>t&&t!==l[i-1]);
 }
+/* The names on the way to an item, its own included. */
+function namesTo(p){
+ let v=getAt({...p,path:[]});const r=p.loose?[projectOf(v.p)?.name||'Loose thoughts',v.t]:[...trailOf(p.c,p.k),v.t];
+ for(const[f,i,n]of p.path||[]){const g=v[f][i];v=g.s[n];r.push(g.t,v.t)}
+ return r}
 function everything(){
  const r=[],add=(kind,t,where,go,o={})=>r.push({kind,t:t||'',where:where.filter(Boolean),go,...o});
- const inner=(v,where,open,style)=>{for(const f of['l','w'])v[f]?.forEach((p,i)=>{
-  add(KIND[f],wayName(p,i,f),where,()=>open(f,i),{icon:ICONS[f],style});
-  p.s.forEach((x,n)=>add(f==='l'?'Item':'Stage',x.t,[...where,wayName(p,i,f)],()=>{open(f,i);showRow(n)},{n:x.n,style}))})};
- for(const x of all())add('Chart',nameOf(x.id),trailOf(x.id,'g').slice(0,-1),()=>go(x.id),{n:x.parent&&x.link!=='none'?'':x.cells.g?.n,icon:ICONS.full,style:paint(x.id,'g')});
+ const noted=v=>[v.n,...v.u||[]].filter(Boolean).join(' ');
+ const inner=(v,where,at,style)=>{for(const f of['l','w'])v[f]?.forEach((p,i)=>{
+  const to={...at,f,i};add(KIND[f],wayName(p,i,f),where,()=>visit(to),{icon:ICONS[f],style,to});
+  p.s.forEach((x,n)=>{const deeper={...at,path:[...at.path||[],[f,i,n]]},names=[...where,p.t];add(f==='l'?'Item':'Stage',x.t,[...where,wayName(p,i,f)],()=>visit({...to,row:n}),{n:noted(x),style,to:deeper});inner(x,[...names,x.t],deeper,style)})})};
+ for(const x of all())add('Chart',nameOf(x.id),trailOf(x.id,'g').slice(0,-1),()=>go(x.id),{n:x.parent&&x.link!=='none'?'':noted(x.cells.g||{}),icon:ICONS.full,style:paint(x.id,'g')});
  for(const p of S.projects)add('Project',p.name||'Untitled project',[],()=>openProject(p.id),{icon:`<span class="pdot"></span>`,style:'--c:'+p.color});
  for(const[c,k,v]of matches(()=>true)){
-  const at=()=>{if(ui.view==='read'||ui.view==='out')ui.view=innerWidth<700?'one':'full';go(c,posOf(k,true))},where=trailOf(c,k),style=paint(c,k);
-  if(k!=='g'&&(v.t||v.n))add('Square',v.t,where,()=>{at();if(!placing)sheet(true)},{n:v.n,style});
-  inner(v,[...where,v.t],(f,i)=>{at();if(!placing)openItems(f,i)},style);
+  const at={c,k},where=trailOf(c,k),style=paint(c,k);
+  if(k!=='g'&&(v.t||v.n||v.u))add('Square',v.t,where,()=>visit(at),{n:noted(v),style,to:at});
+  inner(v,[...where,v.t],at,style);
  }
- for(const v of S.inbox){const where=[projectOf(v.p)?.name||'Loose thoughts'],style=looseTint(v);
-  add('Loose',v.t,where,()=>openLoose(v.id),{n:v.n,style});inner(v,[...where,v.t],(f,i)=>{openLoose(v.id);openItems(f,i)},style)}
+ for(const v of S.inbox){const where=[projectOf(v.p)?.name||'Loose thoughts'],style=looseTint(v),at={loose:v.id};
+  add('Loose',v.t,where,()=>visit(at),{n:noted(v),style,to:at});inner(v,[...where,v.t],at,style)}
  for(const[t,v]of[['Loose thoughts','inbox'],['What’s calling me','calling']])add('Page',t,[],()=>DO.page({dataset:{v}}));
  for(const h of S.horizons)add('Horizon',h.name,[],()=>DO.hz({dataset:{id:h.id}}),{style:'--c:'+h.color});
  return r.map(x=>({...x,a:plain(x.t),b:plain(x.n),c:plain(x.where.join(' '))}));
@@ -237,7 +296,7 @@ function everything(){
 /* Every word has to appear somewhere, and at least one in the thing itself: "fantasy read" finds the Read list in Fantasy. */
 function find(list,q){
  const w=plain(q).split(/\s+/).filter(Boolean),whole=w.join(' ');
- if(!w.length)return list.filter(x=>x.kind==='Chart'||x.kind==='Project');
+ if(!w.length)return picking?list:list.filter(x=>x.kind==='Chart'||x.kind==='Project');
  const score=x=>{let s=0,own=false;
   for(const t of w){const i=x.a.indexOf(t);
    if(i>=0){own=true;s+=i===0?0:/[^\p{L}\p{N}]/u.test(x.a[i-1])?.5:2}else if(x.b.includes(t)){own=true;s+=5}else if(x.c.includes(t))s+=3;else return-1}
@@ -245,48 +304,58 @@ function find(list,q){
  return list.map(x=>[score(x),x]).filter(([s])=>s>=0).sort((a,b)=>a[0]-b[0]).map(([,x])=>x);
 }
 const HITS=40;let pool=[],hits=[],hitAt=0;
-function openSearch(){
- pool=everything();openDlg('<div class="seekbox"><div class="seekbar"><input id="find" type="search" enterkeyhint="go" autocomplete="off" placeholder="Search everything" aria-label="Search everything" role="combobox" aria-expanded="true" aria-controls="hits"><button class="bare" data-do="closedlg">Close</button></div><div id="hits" role="listbox" aria-label="Results"></div></div>');
+/* Search also chooses where something goes: any list or path, or a new list in anything that has none. */
+let picking=null;
+const within2=(p,q)=>(p.loose||p.c+p.k)===(q.loose||q.c+q.k)&&(q.path||[]).every((s,n)=>s.join()===p.path?.[n]?.join());
+function pickList(from){
+ const kind=x=>x.kind==='List'||x.kind==='Path';held=holders();
+ const l=everything().filter(x=>x.to&&!within2(x.to,from)&&(kind(x)||x.t&&!getAt(x.to).l)),near=x=>(from.loose||x.to.c===from.c?0:3)+(kind(x)?0:x.to.path?2:1);
+ openSearch({from,l:l.map(x=>kind(x)?x:{...x,kind:'New list',to:{...x.to,fresh:true}}).sort((a,b)=>near(a)-near(b))})}
+function openSearch(pick=null){
+ picking=pick;held=holders();pool=pick?pick.l:everything();openDlg('<div class="seekbox"><div class="seekbar"><input id="find" type="search" enterkeyhint="go" autocomplete="off" placeholder="'+(pick?'Which list or path?':'Search everything')+'" aria-label="'+(pick?'Which list or path?':'Search everything')+'" role="combobox" aria-expanded="true" aria-controls="hits"><button class="bare" data-do="closedlg">Close</button></div><div id="hits" role="listbox" aria-label="Results"></div></div>');
  showHits();$('#find').focus()}
 function showHits(){
  const q=$('#find').value,r=find(pool,q);hits=r.slice(0,HITS);
  const near=x=>{const n=(x.n||'').replace(/\s+/g,' '),w=plain(q).split(/\s+/).filter(t=>t&&!x.a.includes(t)&&x.b.includes(t))[0];if(!w)return'';const i=Math.max(0,n.toLowerCase().indexOf(w)-20);return(i?'…':'')+n.slice(i,i+90)};
- $('#hits').innerHTML=(q.trim()?'':'<p class="mute">Squares, lists, paths, notes and charts</p>')+hits.map((x,i)=>{const n=near(x);return`<button class="hit" id="hit${i}" role="option" tabindex="-1" data-do="hit" data-v="${i}" style="${x.style||''}"><i>${x.icon||'<span class="dot"></span>'}</i><span><b>${esc(x.t||'(no title)')}</b>${x.where.length?`<small>${esc(x.where.join(' › '))}</small>`:''}${n?`<small class="near">${esc(n)}</small>`:''}</span><em>${x.kind}</em></button>`}).join('')+(r.length>HITS?`<p class="mute">${r.length-HITS} more. Keep typing to narrow it down.</p>`:'');
+ $('#hits').innerHTML=(q.trim()?'':`<p class="mute">${picking?'Choose where it goes':'Squares, lists, paths, notes and charts'}</p>`)+hits.map((x,i)=>{const n=near(x);return`<button class="hit" id="hit${i}" role="option" tabindex="-1" data-do="hit" data-v="${i}" style="${x.style||''}"><i>${x.icon||'<span class="dot"></span>'}</i><span><b>${esc(x.t||'(no title)')}</b>${x.where.length?`<small>${esc(x.where.join(' › '))}</small>`:''}${n?`<small class="near">${esc(n)}</small>`:''}</span><em>${x.kind}</em></button>`}).join('')+(r.length>HITS?`<p class="mute">${r.length-HITS} more. Keep typing to narrow it down.</p>`:'');
  if(q.trim()&&!r.length)$('#hits').innerHTML='<p class="mute">Nothing matches. Try fewer letters or words.</p>';
  $('#dlg').scrollTop=0;$('#hits').scrollTop=0;markHit(0)}
 function markHit(n){hitAt=n;document.querySelectorAll('.hit').forEach((e,i)=>e.setAttribute('aria-selected',i===n));const e=$('#hit'+n);if(e){$('#find').setAttribute('aria-activedescendant',e.id);if(n)e.scrollIntoView({block:'nearest'})}else $('#find').removeAttribute('aria-activedescendant')}
-function jumpTo(x){$('#dlg').close();document.body.classList.remove('nav');x.go()}
+function jumpTo(x){$('#dlg').close();document.body.classList.remove('nav');if(!picking)return x.go();const{from}=picking,{fresh,...to}=x.to;picking=null;
+ const hit=turnTo(()=>{if(fresh){const v=getAt(to);to.f='l';to.i=0;setAt(to,{...v,l:[{s:[]}]})}return intoGroup(from,to)});
+ if(!hit)return toast('That is inside the thing you’re moving. Choose another place.');
+ visit(hit);toast('Now an item here.',true)}
 /* Point out the line that was looked for. */
 function showRow(n){const e=$('#i'+n)?.closest('li');if(e){e.scrollIntoView({block:'center'});e.classList.add('found')}}
 /* Everything with a pull to it, from every chart. Somewhere to reflect, so nothing here can be ticked off. */
-const feels=(v,n)=>v.s===n||(v.w||[]).some(p=>p.f===n);
-function felt(n){return matches(v=>feels(v,n)).flatMap(([c,k,v])=>[...(v.s===n?[[c,k,v.t]]:[]),...(v.w||[]).flatMap((p,i)=>p.f===n?[[c,k,p.t||'Path '+(i+1),i,v.t]]:[])])}
+const felts=()=>{const out=new Map();eachPlace((v,at)=>{ownFeelings(v,at,out);eachItem(v,(i,path)=>ownFeelings(i,{...at,path},out))});return[...out.values()]};
+const felt=n=>felts().filter(e=>e.n===n);
 function drawCalling(){
- const part=(n,say,none)=>{const r=felt(n),mine=S.inbox.filter(v=>feels(v,n));return`<section class="felt"><h2>${FEEL[n]}${FEELINGS[n]}</h2><p class="mute">${r.length||mine.length?say:none}</p>${r.map(([c,k,t,i,of])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}" ${i===undefined?'':`data-n="${i}"`}><span class="dot"></span><span>${esc(t||'(no title)')}</span><small>${esc(i===undefined?whereIs(c,k):'Path in '+(of||'a square'))}</small></button>`).join('')}${mine.map(looseRow).join('')}</section>`};
- return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}${felt(5).length||S.inbox.some(v=>feels(v,5))?part(5,'Things you keep wondering about.'):''}${felt(4).length||S.inbox.some(v=>feels(v,4))?part(4,'Things that matter and could be better than they are.'):''}</div>`}
+ const part=(n,say,none)=>{const r=felt(n);return`<section class="felt"><h2>${FEEL[n]}${FEELINGS[n]}</h2><p class="mute">${r.length?say:none}</p>${r.map(e=>placeRow(e,e.t)).join('')}</section>`};
+ return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}${felt(5).length?part(5,'Things you keep wondering about.'):''}${felt(4).length?part(4,'Things that matter and could be better than they are.'):''}</div>`}
 /* ---------- Lists and paths ---------- */
-let draft='',openNotes=new Set();
-const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),HOP=svg('<path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>');
+let draft='';
+const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),HOP=svg('<path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>'),OPEN=svg('<path d="M9.5 5.5L16 12l-6.5 6.5"/>');
 const waysNow=()=>cur()[ui.kind]||[];
 let way=0; // which of the square's lists or paths is open
 const rowsNow=()=>waysNow()[way=Math.max(0,Math.min(way,waysNow().length-1))]?.s||[];
 const wayName=(p,i,f=ui.kind)=>p.t||`${KIND[f]} ${i+1}`;
 function drawItems(){
- const c=ui.chart,k=keyAt(sel),v=cur(),w=ui.kind==='w',list=rowsNow(),here=w?hereIn(list):-1,word=w?'stage':'item',ways=waysNow(),kind=KIND[ui.kind].toLowerCase();
- return topBack('closeitems',loose?v.t||'Back':nameOf(c))+`<div class="items ${w?'path':''}" style="${loose?looseTint(v):paint(c,k)}"><div class="head"><div><h1>${esc(v.t||(loose?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}${v[f]?.length>1?'s':''}</button>`).join('')}</div>`:''}</div>
+ const c=ui.chart,k=keyAt(sel),v=cur(),w=ui.kind==='w',list=rowsNow(),here=w?hereIn(list):-1,word=w?'stage':'item',ways=waysNow(),kind=KIND[ui.kind].toLowerCase(),inner=loose||deep.length,here0=curPlace();
+ return topBack('closeitems',inner?v.t||'Back':nameOf(c))+climb()+`<div class="items ${w?'path':''}" style="${tint(v)}"><div class="head"><div><h1>${esc(v.t||(inner?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}${v[f]?.length>1?'s':''}</button>`).join('')}</div>`:''}</div>
  ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${p.s.length}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
  <input id="wayname" maxlength="100" aria-label="Name of this ${kind}" placeholder="Name this ${kind}" value="${esc(ways[way].t||'')}">${w?feelRow('wayfeel',ways[way].f,'this path'):''}`:''}
- <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':list.length?count(list.length,'item'):'Anything that belongs with this square, as many as you like.'}</p>
+ <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':list.length?count(list.length,'item'):'Anything that belongs here, as many as you like.'}</p>
  <ol id="rows">${list.map((i,n)=>`<li data-n="${n}" class="${w&&n<here?'past':w&&n===here?'here':''}">
   ${w?`<button class="stop" data-do="here" data-v="${n}" aria-pressed="${n===here}" aria-label="I’m at ${esc(i.t||'this stage')}"></button>`:''}
   <div class="what"><textarea id="i${n}" data-item="t" rows="1" maxlength="400" aria-label="${KIND[ui.kind]} ${word} ${n+1}">${esc(i.t||'')}</textarea>${n===here&&w?'<small>I’m here</small>':''}
-  ${i.n||openNotes.has(n)?`<textarea id="n${n}" data-item="n" rows="1" maxlength="20000" aria-label="Note for ${esc(i.t||word)}" placeholder="Add a note">${esc(i.n||'')}</textarea>`:''}</div>
-  ${i.n||openNotes.has(n)?'':`<button class="bare tool" data-do="itemnote" data-v="${n}" aria-label="Add a note" title="Add a note">${NOTE}</button>`}
+  ${i.n?`<textarea id="n${n}" data-item="n" rows="1" maxlength="20000" aria-label="Note for ${esc(i.t||word)}" placeholder="Add a note">${esc(i.n||'')}</textarea>`:''}${itemMarks(i,{...here0,path:[...here0.path,[ui.kind,way,n]]})}</div>
   ${!w&&ways.length>1?`<button class="bare tool" data-do="itemmove" data-v="${n}" aria-label="Move ${esc(i.t||word)} to another list" title="Move to another list">${HOP}</button>`:''}
   <button class="bare tool" data-do="itemdel" data-v="${n}" aria-label="Remove ${esc(i.t||word)}" title="Remove">${CROSS}</button>
+  <button class="bare tool" data-do="itemopen" data-v="${n}" aria-label="Open ${esc(i.t||word)}" title="Open">${OPEN}</button>
   <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys" title="Drag to move">${GRIP}</button></li>`).join('')}</ol>
  <form id="additem" data-stay><input id="newitem" maxlength="400" enterkeyhint="done" aria-label="New ${word}" placeholder="${w?list.length?'Next stage':'Where it starts':'Add an item'}" value="${esc(draft)}"><button class="main">Add</button></form>
- ${ways.length?`<div class="btns">${!w&&list.length&&(loose||k!=='g'&&!chartsAt(c,k).length)?'<button data-do="grow">Make a chart from this</button>':''}<button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
+ ${ways.length?`<div class="btns"><button data-do="turn" class="add">${ICONS.turn}Turn into…</button><button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
 }
 function setRows(list,tag,draw=true){
  mark(tag&&tag+curTag());
@@ -295,34 +364,30 @@ function setRows(list,tag,draw=true){
 function setWays(w,tag){mark(tag&&tag+curTag());setCur({...cur(),[ui.kind]:w});save()}
 /* A new list or path has a name from the start, ready to be typed over. */
 function newWay(){const w=waysNow(),name=KIND[ui.kind]+' ';let n=w.length+1;while(w.some(p=>p.t===name+n))n++;
- setWays([...w,{t:name+n,s:[]}]);way=w.length;openNotes=new Set();draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
+ setWays([...w,{t:name+n,s:[]}]);way=w.length;draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
 /* Send one item to the end of another list, such as from To read to Read. */
-function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[x]=w[way].s.splice(n,1);w[to].s.push(x);openNotes=new Set();const name=wayName(w[to],to),was=w[way];
+function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[x]=w[way].s.splice(n,1);w[to].s.push(x);const name=wayName(w[to],to),was=w[way];
  setWays(w.filter(p=>p.t||p.s.length));way=Math.max(0,waysNow().findIndex(p=>p.t===was.t&&p.s.length===was.s.length));$('#main').classList.add('still');drawMain();toast(`Moved to “${name}”.`,true)}
-function openItems(f,n=0){way=n;ui.kind=f;ui.page='items';draft='';openNotes=new Set();sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
-function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));openNotes=new Set();setRows(l);return true}
+function openItems(f,n=0){way=n;ui.kind=f;ui.page='items';draft='';sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
+function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));setRows(l);return true}
 function addRows(lines){const l=lines.map(t=>t.trim().slice(0,400)).filter(Boolean).map(t=>({t}));if(!l.length)return;draft='';
  const w=ui.kind==='w',was=rowsNow();if(w&&!was.length)l[0].h=1; // a new path starts where you are
  setRows([...was,...l]);$('#newitem').focus();$('#additem').scrollIntoView({block:'nearest'})}
-function growChart(list){
- const c=ui.chart,k=keyAt(sel),from=loose&&cur();mark();const x=from?make(null,'none'):makeOwn(c,k);if(from){x.cells.g={t:from.t||'Untitled'};if(from.p)x.p=from.p}
- list.slice(0,8).forEach((i,n)=>put(x.id,'p'+n,{t:i.t,n:i.n}));
- save();go(x.id);toast('New chart made. The list is still where it was.',true)}
 function drawMain(){
- within=feelingsWithin();
+ within=feelingsWithin();held=holders();
  const m=$('#main'),keep=m.contains(document.activeElement)&&document.activeElement.classList.contains('sq');
- m.innerHTML=(placing&&ui.page==='chart'?`<div class="link placing"><span>Tap a square for <b>${esc(looseItem(placing).t||'your item')}</b></span><button data-do="stopplacing">Cancel</button></div>`:'')+(saveOk?'':'<p class="link">This browser is blocking storage, so changes will be lost when you close the page. Download them from Files and backup to keep them.</p>')+
+ m.innerHTML=(placing&&ui.page==='chart'?`<div class="link placing"><span>Tap a square for <b>${esc(getAt(placing).t||'your item')}</b></span><button data-do="stopplacing">Cancel</button></div>`:'')+(saveOk?'':'<p class="link">This browser is blocking storage, so changes will be lost when you close the page. Download them from Files and backup to keep them.</p>')+
   (ui.page==='chart'?drawChart():ui.page==='items'?drawItems():ui.page==='calling'?drawCalling():ui.page==='inbox'?drawThoughts():ui.page==='loose'?drawLoose():ui.page==='project'?drawProject():drawList());
  if(keep)m.querySelector(`[data-pos="${sel}"]`)?.focus({preventScroll:true});
 }
 function drawTree(){
- const tree=(x,d)=>{const ks=kids(x.id),shut=ui.folded.includes(x.id);
+ const tree=(x,d)=>{const ks=[...kids(x.id),...all().filter(y=>held.get(y.id)?.c===x.id)],shut=ui.folded.includes(x.id);
   return`<div class="row ${ui.page==='chart'&&ui.chart===x.id?'on':''}" style="padding-left:${Math.min(d,7)*13}px">${ks.length?`<button class="tw" data-do="fold" data-id="${x.id}" aria-label="${shut?'Expand':'Collapse'}" aria-expanded="${!shut}">${shut?'▸':'▾'}</button>`:'<span class="tw"></span>'}<button class="go" data-do="go" data-id="${x.id}"><span class="dot" style="--c:${x.parent?colour(x.parent.c,x.parent.k):colour(x.id,'g')}"></span><span>${esc(nameOf(x.id))}</span></button></div>`+(shut?'':ks.map(k=>tree(k,d+1)).join(''))};
- $('#tree').innerHTML=all().filter(x=>!x.parent&&!x.p).map(x=>tree(x,0)).join('');
- $('#projects').innerHTML=S.projects.map(p=>{const mine=all().filter(x=>!x.parent&&x.p===p.id),n=S.inbox.filter(v=>v.p===p.id).length,shut=ui.folded.includes(p.id);
+ $('#tree').innerHTML=all().filter(x=>isTop(x)&&!x.p).map(x=>tree(x,0)).join('');
+ $('#projects').innerHTML=S.projects.map(p=>{const mine=all().filter(x=>isTop(x)&&x.p===p.id),n=S.inbox.filter(v=>v.p===p.id).length,shut=ui.folded.includes(p.id);
   return`<div class="row ${ui.page==='project'&&project===p.id?'on':''}">${mine.length?`<button class="tw" data-do="fold" data-id="${p.id}" aria-label="${shut?'Expand':'Collapse'}" aria-expanded="${!shut}">${shut?'▸':'▾'}</button>`:'<span class="tw"></span>'}<button class="go" data-do="project" data-id="${p.id}"><span class="pdot" style="--c:${p.color}"></span><span>${esc(p.name||'Untitled project')}</span><small>${n||''}</small></button></div>`+(shut?'':mine.map(x=>tree(x,1)).join(''))}).join('');
- $('#nav').innerHTML=`<div class="row ${ui.page==='inbox'?'on':''}"><button class="go" style="padding-left:10px" data-do="page" data-v="inbox"><span class="dot o"></span><span>Loose thoughts</span><small>${S.inbox.filter(v=>!v.p).length||''}</small></button></div><div class="row ${ui.page==='calling'?'on':''}"><button class="go" style="padding-left:10px" data-do="page" data-v="calling"><span class="navic">${FEEL[1]}</span><span>What’s calling me</span><small>${felt(1).length+S.inbox.filter(v=>feels(v,1)).length||''}</small></button></div>`;
- $('#hz').innerHTML=S.horizons.map(h=>`<div class="row ${ui.page==='hz'&&ui.hz===h.id?'on':''}"><button class="go" style="padding-left:10px" data-do="hz" data-id="${h.id}"><span class="dot o" style="--c:${h.color}"></span><span>${esc(h.name)}</span><small>${matches(v=>v.h===h.id).length||''}</small></button></div>`).join('');
+ $('#nav').innerHTML=`<div class="row ${ui.page==='inbox'?'on':''}"><button class="go" style="padding-left:10px" data-do="page" data-v="inbox"><span class="dot o"></span><span>Loose thoughts</span><small>${S.inbox.filter(v=>!v.p).length||''}</small></button></div><div class="row ${ui.page==='calling'?'on':''}"><button class="go" style="padding-left:10px" data-do="page" data-v="calling"><span class="navic">${FEEL[1]}</span><span>What’s calling me</span><small>${felt(1).length||''}</small></button></div>`;
+ $('#hz').innerHTML=S.horizons.map(h=>`<div class="row ${ui.page==='hz'&&ui.hz===h.id?'on':''}"><button class="go" style="padding-left:10px" data-do="hz" data-id="${h.id}"><span class="dot o" style="--c:${h.color}"></span><span>${esc(h.name)}</span><small>${inHorizon(h.id).length||''}</small></button></div>`).join('');
 }
 function preview(k,on){
  const c=ui.chart,i=+k[1],hue=on?colour(c,'p'+i):colour(c,k);let r='';
@@ -345,21 +410,21 @@ function glance(f,all){
  return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${esc(p.t||KIND[f])}${p.f?FEEL[p.f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
 /* Where the feelings inside a square come from, each one a way straight to it. Closed until asked for. */
 let insideOpen=false;
-function insideList(c,k){
- const all=k==='g'?[]:[...feelingsWithin()(c,k).values()],order=[...ASKS,3,6];if(!all.length)return'';
+function insideList(all){
+ const order=[...ASKS,3,6];if(!all.length)return'';
  return`<details id="inside" ${insideOpen?'open':''}><summary>Felt inside<small>${order.map(n=>{const m=all.filter(f=>f.n===n).length;return m?`<span title="${FEELINGS[n]}">${FEEL[n]}${m}</span>`:''}).join('')}</small></summary>
- ${order.flatMap(n=>all.filter(f=>f.n===n)).map(f=>`<button class="li" style="${paint(f.c,f.k)}" data-do="jump" data-id="${f.c}" data-k="${f.k}" ${f.i===undefined?'':`data-n="${f.i}"`}><span class="ok" title="${FEELINGS[f.n]}">${FEEL[f.n]}</span><span>${esc(f.t||'(no title)')}</span><small>${esc(f.i===undefined?whereIs(f.c,f.k):'Path in '+(f.of||'a square'))}</small></button>`).join('')}</details>`}
+ ${order.flatMap(n=>all.filter(f=>f.n===n)).map(e=>placeRow(e,e.t,`<span class="ok" title="${FEELINGS[e.n]}">${FEEL[e.n]}</span>`)).join('')}</details>`}
 function drawPanel(){
  const p=$('#panel');
  p.hidden=ui.page!=='chart'||ui.view==='read';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
- if(p.hidden)return void(p.innerHTML='',shown='');
+ if(p.hidden){p.innerHTML='';if(ui.page!=='loose')shown='';return}
  const c=ui.chart,k=keyAt(sel),v=cell(c,k),list=chartsAt(c,k),x=S.charts[c];
  const chartFirst=k==='g'||list.length>0||!v.l&&!v.w; // the way into a chart steps back when there is only a list or path
  if(shown!==c+k){shown=c+k;more=insideOpen=false}
  const has=[v.n&&'notes',S.horizons.find(h=>h.id===v.h)?.name].filter(Boolean).join(', ');
  const where=k==='g'?'Centre of this chart':k[0]==='p'?`${term(k)} ${+k[1]+1} of 8`:`${term(k)} in ${text(c,'p'+k[1])||term('p')+' '+(+k[1]+1)}`;
  let d='';
- if(k==='g')d=x.parent?`<button data-do="up">Go up to ${esc(nameOf(x.parent.c))}</button>`:'';
+ if(k==='g')d=x.parent?`<button data-do="up">Go up to ${esc(nameOf(x.parent.c))}</button>`:held.has(c)?`<button data-do="jump" ${attrs(held.get(c))}>Go back to “${esc(getAt(held.get(c)).t||'its item')}”</button>`:'';
  else{
   const outer=k[0]==='a',begun=outer&&roomIn(c,k),open=list.map(o=>`<button class="main" data-do="go" data-id="${o.id}">Open its chart</button>`).join('');
   const why=outer?'This square moves to the centre, with eight squares of its own around it.':wantLink?'This 3×3 becomes the new centre. Text stays shared between both charts.':'Only this square moves to the new centre. The rest starts blank.';
@@ -368,23 +433,24 @@ function drawPanel(){
  }
  // The area an outer square belongs to is a chart too, but a different one, so it is kept apart and named.
  const area=k[0]==='a'&&text(c,'p'+k[1]).trim(),areaBtn=area?`<div class="btns" style="justify-content:flex-start"><button data-do="zoom">Open the “${esc(area.length>26?area.slice(0,25)+'…':area)}” chart</button></div>`:'';
- const inProject=k==='g'&&!x.parent?projectPick(x.p):'';
+ const inProject=k==='g'&&isTop(x)?projectPick(x.p):'';
  const free=!v.t&&S.inbox.length?`<label>Place something loose here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t||'(no title)')}</option>`).join('')}</select></label>`:'';
  p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
- <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this square')}${insideList(c,k)}${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
- <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary><div class="btns" style="justify-content:flex-start">${addWays(v)}</div>${chartFirst?'':d}${areaBtn}${free}${inProject}
+ <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this square')}${insideList(k==='g'?[]:[...within(c,k).values()])}${linkList(v,true)}${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
+ <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary><div class="btns" style="justify-content:flex-start">${addWays(v)}${extraBtns}</div>${chartFirst?'':d}${areaBtn}${free}${inProject}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
- <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
- <div><small>Colour${k[0]==='p'?' for this 3×3':''}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${colour(c,k)}"></div></div>
+ ${horizonPick(v.h)}
+ ${colourPick(v,colour(c,k),k[0]==='p'?' for this 3×3':'')}
  <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Move</button>'}<button data-do="delchart">Delete chart</button></div></details>`;
 }
 function render(anim){
  if(!Object.hasOwn(S.charts,ui.chart)){ui.chart=all().find(x=>!x.parent)?.id;sel=40}
  if(!ui.chart){ui.chart=make(null,'none').id;save()}
- if(!['loose','items'].includes(ui.page))loose='';
- if(loose&&!looseItem(loose)){loose='';ui.page='inbox'}
+ if(!['loose','items'].includes(ui.page)){loose='';deep=[]}
+ if(loose&&!looseItem(loose)){loose='';deep=[];ui.page='inbox'}
+ findDeep();if(ui.page==='loose'&&!loose&&!deep.length)ui.page='chart';
  if(ui.page==='project'&&!projectOf(project))ui.page='chart';
- if(placing&&!looseItem(placing))placing='';
+ if(placing&&(getAt(placing)?.t||'')!==placing.t)placing=null;
  const r=document.documentElement,p=S.prefs;
  r.style.setProperty('--r',SHAPES[p.shape]+'px');r.style.setProperty('--ts',SIZES[p.size]);
  if(p.look==='System')delete r.dataset.look;else r.dataset.look=p.look.toLowerCase();
@@ -414,7 +480,49 @@ function look(b){
  const out=b===4,i=out?sel/9|0:b,s=$('#main').style;sel=out?36+i:b*9+4;if(out&&i===4)sel=40;
  s.setProperty('--from',out?1.12:.8);s.setProperty('--at',`${i%3*50}% ${(i/3|0)*50}%`);
  sheet(false);render(true);$(`#main [data-pos="${sel}"]`)?.focus({preventScroll:true})}
-function edit(patch,tag){mark(tag&&tag+curTag());$('#main').classList.add('still');setCur({...cur(),...patch});save();if(!loose||!tag)drawMain();drawTree()}
+function edit(patch,tag){mark(tag&&tag+curTag());$('#main').classList.add('still');setCur({...cur(),...patch});save();if(ui.page!=='loose'||!tag)drawMain();drawTree()}
+/* An item and the chart it opens into keep one name, until someone gives them different ones. */
+function follow(id,was,t){const x=S.charts[id];if(x&&!x.parent&&(x.cells.g?.t||'')===(was||'')){x.cells.g=only({...x.cells.g,t});save()}}
+function retitle(t){
+ const v=cur(),h=ui.page==='chart'&&keyAt(sel)==='g'&&held.get(ui.chart);edit({t},'t');
+ if(v.x)follow(v.x,v.t,t);else if(h){const i=getAt(h);if((i.t||'')===(v.t||'')){setAt(h,only({...i,t}));save()}}}
+function addLink(t){
+ t=t.trim();if(!/^[a-z][a-z0-9+.-]*:/i.test(t)||/^[^/]+:\d/.test(t))t='https://'+t;
+ let u='';try{const x=new URL(t);if(x.hostname.includes('.')||x.hostname==='localhost')u=x.href}catch{}
+ if(!tidyLinks([u]).length)return void($('#linkmsg').textContent='That doesn’t look like a web address. Try something like example.com.');
+ $('#dlg').close();edit({u:tidyLinks([...cur().u||[],u])});drawPanel()}
+/* ---------- Turning things into other things ---------- */
+function turnDlg(){
+ const at=curPlace(),v=cur(),item=deep.length>0,k=keyAt(sel),o=[],name=t=>`“${t.length>30?t.slice(0,29)+'…':t}”`;let title;
+ if(ui.page==='items'){
+  const f=ui.kind,g=waysNow()[way],r=canUnfold(at,f,way),a=KIND[f].toLowerCase(),b=f==='l'?'path':'list';title=name(wayName(g,way));
+  o.push(['group','A '+b,f==='l'?'The items become stages, in the same order.':'The stages become items, in the same order.',ICONS[f==='l'?'w':'l'],g.s.length?'':`This ${a} is empty.`]);
+  o.push(['unfold','A chart',`Each ${f==='l'?'item':'stage'} becomes a square inside ${v.t?name(v.t):'this'}.`,ICONS.full,r.ok?'':!r.n?`This ${a} is empty.`:r.free===8?`It has ${r.n} ${f==='l'?'items':'stages'}, and a chart has room for 8.`:`It has ${count(r.n,f==='l'?'item':'stage')}, and ${v.t?name(v.t):'this'} has only ${count(r.free,'free square')} inside.`]);
+ }else{
+  title=v.t?name(v.t):'this';const chart=item?S.charts[v.x]:null,sq=!item&&!loose;
+  if(sq&&k==='g'){title='this chart';const x=S.charts[ui.chart],h=held.get(ui.chart),to=x.parent?`in ${name(text(x.parent.c,x.parent.k)||'its square')}`:h?`in ${name(getAt(h).t||'its item')}`:'in Loose thoughts',none=EIGHT.some(i=>filled(cell(ui.chart,'p'+i))||hasInside(ui.chart,'p'+i))?'':'This chart is empty.';
+   o.push(['chart-l','A list',`The eight areas become items ${to}, each with its own squares as a list.`,ICONS.l,none],['chart-w','A path',`The eight areas become stages ${to}, each with its own squares as a list.`,ICONS.w,none]);
+  }else{
+   const none=filled(v)||sq&&hasInside(ui.chart,k)?'':'There is nothing here yet.';
+   if(item||loose)o.push(['square','A square in a chart','You choose the square next.',ICONS.one,none]);
+   if(loose&&!item)o.push(['whole','A chart','It becomes the centre of a new chart.',ICONS.full,none]);
+   o.push(['item',item?'An item in another list or path':'An item in a list or path','You choose which one next.',ICONS.l,none]);
+   if(item||!loose)o.push(['loose','A loose thought','It waits in Loose thoughts, with everything in it.',NOTE,none]);
+   if(chart||sq&&hasInside(ui.chart,k))o.push(['in-l','Only what’s inside: a list','The squares inside it become items.',ICONS.l,''],['in-w','Only what’s inside: a path','The squares inside it become stages.',ICONS.w,'']);
+  }}
+ openDlg(`<form data-stay><h2>Turn ${esc(title)} into…</h2><div class="turns">${o.map(([a,l,say,icon,no])=>`<button type="button" data-do="become" data-v="${a}" ${no?'disabled':''}>${icon}<span><b>${l}</b><small>${esc(no||say)}</small></span></button>`).join('')}</div><div class="btns"><button type="button" class="bare" data-do="closedlg">Cancel</button></div></form>`);
+}
+function become(a){
+ $('#dlg').close();const at=curPlace(),done=(p,say)=>{if(p)visit(p);toast(say,true)},f=a.slice(-1);
+ if(a==='group'){const n=turnTo(()=>[turnGroup(at,ui.kind,way)])[0];openItems(ui.kind==='l'?'w':'l',n);return toast(`Now a ${KIND[ui.kind].toLowerCase()}.`,true)}
+ if(a==='unfold'){const[c,k]=turnTo(()=>unfold(at,ui.kind,way));go(c,posOf(k));return toast('Now a chart.',true)}
+ if(a==='square')return startPlacing();
+ if(a==='whole')return DO.t2chart({dataset:{id:loose}});
+ if(a==='item')return pickList(at);
+ if(a==='loose')return done({loose:turnTo(()=>toLoose(at))},'Now a loose thought.');
+ const id=a.startsWith('chart')?ui.chart:deep.length?cur().x:'';
+ done(turnTo(()=>id?foldChart(id,f):foldInside(at.c,at.k,f)),`Now a ${KIND[f].toLowerCase()}.`);
+}
 /* Reading has no panel to write in, so step out of it first. */
 function toEdit(){if(ui.view==='read'){ui.view=innerWidth<700?'one':'full';render()}}
 function writeHere(){toEdit();sheet(true);const t=$('#title');t.focus();t.setSelectionRange(t.value.length,t.value.length)}
@@ -435,32 +543,39 @@ const DO={
  page(b){ui.page=b.dataset.v;document.body.classList.remove('nav');sheet(false);render()},
  hz(b){ui.hz=b.dataset.id;ui.page='hz';document.body.classList.remove('nav');sheet(false);render()},
  items(b){openItems(b.dataset.v,+b.dataset.n||0);if(b.dataset.n==='new')newWay()},
- way(b){way=+b.dataset.v;openNotes=new Set();draft='';$('#main').classList.add('still');drawMain();$(`[data-do=way][data-v="${way}"]`)?.focus()},
+ way(b){way=+b.dataset.v;draft='';$('#main').classList.add('still');drawMain();$(`[data-do=way][data-v="${way}"]`)?.focus()},
  newway(){newWay()},
- loose(b){openLoose(b.dataset.id);if(b.dataset.n)openItems('w',+b.dataset.n)},
- closeloose(){const p=cur().p;if(p)openProject(p);else DO.page({dataset:{v:'inbox'}})},
+ loose(b){openLoose(b.dataset.id)},
+ /* Back from an item to the list it is in. One left completely empty is taken out. */
+ closeloose(){
+  if(!deep.length){const p=cur().p;if(p)openProject(p);else DO.page({dataset:{v:'inbox'}});return}
+  const[f,i,n]=deep.at(-1).at,at=curPlace();if(!filled(cur())){setAt(at,null);save()}
+  deep=deep.slice(0,-1);openItems(f,i);$('#i'+n)?.closest('li').scrollIntoView({block:'nearest'})},
+ climb(b){const v=+b.dataset.v;if(!v&&!loose){deep=[];return DO.closeitems()}deep=deep.slice(0,v);ui.page='loose';render();$('#main').scrollTop=0},
+ itemopen(b){const p=curPlace();visit({...p,path:[...p.path,[ui.kind,way,+b.dataset.v]]})},
+ itemdrop(){const at=curPlace(),[f,i]=deep.at(-1).at,had=S.charts[cur().x];mark();setAt(at,null);save();deep=deep.slice(0,-1);openItems(f,i);toast(had?'Deleted. Its chart is still in the menu, under Charts.':'Deleted.',true)},
+ itemchart(){mark();const v=cur(),x=make(null,'none');x.cells.g=only({t:v.t});if(loose&&looseItem(loose).p)x.p=looseItem(loose).p;if(!x.cells.g.t)x.cells.g={t:'Untitled'};setCur({...v,x:x.id});save();go(x.id)},
+ addlink(){openDlg('<form data-stay id="newlink"><h2>Add a URL</h2><input id="linkurl" type="text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="2000" aria-label="URL" placeholder="example.com/page"><p id="linkmsg" class="mute" role="status">It opens in a new tab.</p><div class="btns"><button type="button" data-do="closedlg">Cancel</button><button class="main">Add</button></div></form>');$('#linkurl').focus()},
+ unlink(b){const n=+b.dataset.v;edit({u:cur().u.filter((_,i)=>i!==n)});drawPanel();toast('Link removed.',true)},
+ turn(){turnDlg()},become(b){become(b.dataset.v)},
  newkind(b){newKind=b.dataset.v;const t=$('#newthought').value;$('#main').classList.add('still');drawMain();$('#newthought').value=t;$('#newthought').focus()},
- placeloose(){placing=loose;if(ui.view==='read'||ui.view==='out')ui.view=innerWidth<700?'one':'full';go(ui.chart)},
- stopplacing(){const id=placing;placing='';openLoose(id)},
+ placeloose(){startPlacing()},
+ stopplacing(){const p=placing;placing=null;visit(p)},
  project(b){openProject(b.dataset.id)},newproject(){newProject()},
  unproject(b){setProject(b.dataset.id,'');toast('Taken out of the project.',true)},
  delproject(){const p=projectOf(project);mark();S.projects=S.projects.filter(x=>x!==p);for(const x of[...S.inbox,...all()])if(x.p===p.id)delete x.p;ui.page='inbox';save();render();toast('Project deleted. Everything in it was kept.',true)},
- closeitems(){if(loose){openLoose(loose);return}more=false;$('#panel').scrollTop=0;go(ui.chart,sel,1.06);sheet(true)},
+ closeitems(){if(loose||deep.length){ui.page='loose';render();$('#main').scrollTop=0;return}more=false;$('#panel').scrollTop=0;go(ui.chart,sel,1.06);sheet(true)},
  here(b){const n=+b.dataset.v,was=hereIn(rowsNow());setRows(rowsNow().map(({h,...i},j)=>j===n&&n!==was?{...i,h:1}:i));$(`[data-do=here][data-v="${n}"]`)?.focus()},
- itemnote(b){openNotes.add(+b.dataset.v);drawMain();$('#n'+b.dataset.v).focus()},
  itemmove(b){const n=+b.dataset.v,w=waysNow();if(w.length===2)return hop(n,1-way);
   openDlg(`<form data-stay><h2>Move to which list?</h2><p class="mute">${esc(rowsNow()[n].t||'')}</p><div class="hops">${w.map((p,i)=>i===way?'':`<button type="button" data-do="hopto" data-n="${n}" data-v="${i}">${esc(wayName(p,i))}</button>`).join('')}</div><div class="btns"><button type="button" class="bare" data-do="closedlg">Cancel</button></div></form>`)},
  hopto(b){$('#dlg').close();hop(+b.dataset.n,+b.dataset.v)},
- itemdel(b){const n=+b.dataset.v;openNotes=new Set();setRows(rowsNow().filter((_,j)=>j!==n));toast('Removed.',true)},
- dropitems(){const f=KIND[ui.kind];openNotes=new Set();setWays(waysNow().filter((_,i)=>i!==way));way=Math.max(0,way-1);$('#main').classList.add('still');drawMain();toast(f+' deleted.',true)},
- grow(){const l=rowsNow();if(l.length<9)return growChart(l);
-  openDlg(`<form data-stay id="pick8"><h2>Which eight?</h2><p class="mute">A chart has eight main areas. The list itself stays as it is.</p><div>${l.map((i,n)=>`<label class="check"><input type="checkbox" value="${n}" ${n<8?'checked':'disabled'}>${esc(i.t||i.n)}</label>`).join('')}</div><div class="btns"><button type="button" data-do="closedlg">Cancel</button><button type="button" class="main" data-do="grow8">Make chart</button></div></form>`)},
- grow8(){const l=rowsNow(),n=[...document.querySelectorAll('#pick8 input:checked')].map(i=>l[i.value]);if(!n.length)return;$('#dlg').close();growChart(n)},
+ itemdel(b){const n=+b.dataset.v;setRows(rowsNow().filter((_,j)=>j!==n));toast('Removed.',true)},
+ dropitems(){const f=KIND[ui.kind];setWays(waysNow().filter((_,i)=>i!==way));way=Math.max(0,way-1);$('#main').classList.add('still');drawMain();toast(f+' deleted.',true)},
  words(){ui.words=!ui.words;render();$('#words').focus({preventScroll:true})},
  view(b){ui.view=b.dataset.v;if(ui.view==='read')sheet(false);render()},
  block(b){look(+b.dataset.v)},
  pick(b){select(posOf(b.dataset.k,true))},
- jump(b){if(ui.view==='read')ui.view=innerWidth<700?'one':'full';go(b.dataset.id,posOf(b.dataset.k,true));if(b.dataset.n)openItems('w',+b.dataset.n);else sheet(true)},
+ jump(b){visit(placeOf(b.dataset))},
  linkhelp(){linkHelp()},
  async relink(b){if($('#dlg').open)$('#dlg').close();const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
   if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else{render();if(r&&!ui.words)toast(shares(S.charts[id]))}},
@@ -469,12 +584,12 @@ const DO={
  colour(b){edit({c:b.dataset.v});drawPanel()},
  feel(b){const n=+b.dataset.v;edit({s:cur().s===n?0:n});drawPanel();$(`[data-do=feel][data-v="${n}"]`).focus({preventScroll:true})},
  wayfeel(b){const n=+b.dataset.v;setWays(waysNow().map((p,i)=>i===way?{...p,f:p.f===n?0:n}:p));$('#main').classList.add('still');drawMain();$(`[data-do=wayfeel][data-v="${n}"]`).focus({preventScroll:true})},
- clear(){edit({t:'',n:'',h:'',c:'',s:0,l:[],w:[]});drawPanel()},
+ clear(){edit({t:'',n:'',h:'',c:'',s:0,l:[],w:[],u:[]});drawPanel()},
  new(b){mark();const x=make(null,'none');if(b?.dataset.p)x.p=b.dataset.p;save();go(x.id);writeHere()},
- async delchart(){const id=ui.chart,n=under(id).length,p=S.charts[id].parent;
+ async delchart(){const id=ui.chart,n=under(id).length,p=S.charts[id].parent,h=held.get(id);
   if(!await ask(`Delete “${nameOf(id)}”?`,n?`This also deletes ${n} nested ${n===1?'chart':'charts'}. Squares shared with a parent stay there.`:'Squares shared with a parent stay there.',[['','Cancel'],['y','Delete chart','main']]))return;
-  mark();for(const i of[id,...under(id)])delete S.charts[i];save();
-  if(p)go(p.c,posOf(p.k,true));else{ui.chart='';render()}toast('Chart deleted.',true)},
+  mark();const gone=new Set([id,...under(id)]);for(const i of gone)delete S.charts[i];eachPlace(v=>eachItem(v,i=>{if(gone.has(i.x))delete i.x}));save();
+  if(h)visit(h);else if(p)go(p.c,posOf(p.k,true));else{ui.chart='';render()}toast('Chart deleted.',true)},
  copyout(){copy(outline(ui.chart),'Outline copied.')},
  tdel(b){const p=looseItem(b.dataset.id).p;if(p){project=p;ui.page='project'}else ui.page='inbox';mark();S.inbox=S.inbox.filter(t=>t.id!==b.dataset.id);save();render();toast('Deleted.',true)},
  t2chart(b){mark();const t=S.inbox.find(t=>t.id===b.dataset.id),x=make(null,'none');{const{id,p,...v}=t;x.cells.g=v;if(p)x.p=p}S.inbox=S.inbox.filter(y=>y!==t);save();go(x.id)},
@@ -488,6 +603,7 @@ const DO={
  pref(b){mark();S.prefs[b.dataset.k]=b.dataset.v;save();render();settings()},
  hadd(){mark();S.horizons.push({id:uid(),name:'New horizon',color:'#7a7484'});save();render();settings()},
  hdel(b){mark();const id=b.dataset.id;S.horizons=S.horizons.filter(h=>h.id!==id);for(const x of all())for(const[k,v]of Object.entries(x.cells))if(v.h===id){delete v.h;if(!Object.keys(v).length)delete x.cells[k]}
+  for(const v of S.inbox)if(v.h===id)delete v.h;eachPlace(v=>eachItem(v,i=>{if(i.z===id)delete i.z}));
   if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
  move(){if(ui.view==='one'&&keyAt(sel)[0]==='p'&&(sel/9|0)!==4)look(4);moving=sel;sheet(false);toast('Now tap the square to swap with or put this one inside.')},
  pickswap(){doSwap()},pickin(){doInside()},
@@ -533,7 +649,8 @@ function bring(replace){
  else{
   list=list.filter(f=>f.p.key!=='@settings');
   if(list.some(f=>S.charts[f.p.id])){const m={};for(const{p}of list)if(p.id)m[p.id]=uid();
-   for(const{p}of list)if(p.id){p.key=p.id=m[p.id];if(p.parentId)p.parentId=m[p.parentId]||''}}
+   for(const{p}of list)if(p.id){p.key=p.id=m[p.id];if(p.parentId)p.parentId=m[p.parentId]||''}
+   for(const{p}of list)for(const v of[...Object.values(p.cells||{}),...p.key==='@thoughts'?p.list:[]])eachItem(v,i=>{if(m[i.x])i.x=m[i.x]})}
  }
  reconcile(list);save();$('#dlg').close();
  const first=list.find(f=>S.charts[f.p.id]&&!S.charts[f.p.id].parent)||list.find(f=>S.charts[f.p.id]);
@@ -670,12 +787,12 @@ document.addEventListener('click',e=>{
  select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
 });
 document.addEventListener('toggle',e=>{if(e.target.id==='inside')insideOpen=e.target.open;if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
-document.addEventListener('submit',e=>{if(e.target.id==='newproj'){e.preventDefault();const n=$('#projname').value.trim();if(n)addProject(n);return}if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim(),p=e.target.dataset.p,id=uid();if(!t)return;mark();S.inbox.unshift({id,t,...(p?{p}:{})});save();if(newKind!=='t'){loose=id;return openItems(newKind)}render();$('#newthought').focus()});
+document.addEventListener('submit',e=>{if(e.target.id==='newlink'){e.preventDefault();return addLink($('#linkurl').value)}if(e.target.id==='newproj'){e.preventDefault();const n=$('#projname').value.trim();if(n)addProject(n);return}if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim(),p=e.target.dataset.p,id=uid();if(!t)return;mark();S.inbox.unshift({id,t,...(p?{p}:{})});save();if(newKind!=='t'){loose=id;deep=[];return openItems(newKind)}render();$('#newthought').focus()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
- if(t.id==='title')edit({t:t.value},'t');
+ if(t.id==='title')retitle(t.value);
  else if(t.id==='newitem')draft=t.value;
  else if(t.id==='wayname'){const w=waysNow();setWays(w.map((p,i)=>i===way?{...p,t:t.value}:p),'way'+way);const b=$(`[data-do=way][data-v="${way}"]`);if(b)b.querySelector('span').textContent=wayName({t:t.value.trim()},way)}
- else if(d.item){const n=+t.id.slice(1);setRows(rowsNow().map((i,j)=>j===n?{...i,[d.item]:t.value}:i),d.item+n,false)}
+ else if(d.item){const n=+t.id.slice(1),was=rowsNow()[n];setRows(rowsNow().map((i,j)=>j===n?{...i,[d.item]:t.value}:i),d.item+n,false);if(d.item==='t'&&was.x)follow(was.x,was.t,t.value)}
  else if(t.id==='notes')edit({n:t.value},'n');
  else if(t.id==='anycolour')edit({c:t.value},'c');
  else if(t.id==='find')showHits()
@@ -685,12 +802,11 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  else if(d.hn||d.hc){mark('h'+(d.hn||d.hc));const h=S.horizons.find(x=>x.id===(d.hn||d.hc));if(d.hn)h.name=cleanName(t.value);else h.color=t.value;save();render()}
 });
 document.addEventListener('change',async e=>{const t=e.target;
- if(t.id==='horizon')edit({h:t.value});
- else if(t.dataset.item){if(rowsNow().some(i=>!i.t?.trim()&&!i.n?.trim())){openNotes=new Set();const l=rowsNow().filter(i=>i.t?.trim()||i.n?.trim());setTimeout(()=>{if(ui.page==='items')setRows(l,'tidy')})}}
- else if(t.closest('#pick8')){const all=[...document.querySelectorAll('#pick8 input')],full=all.filter(i=>i.checked).length>7;for(const i of all)i.disabled=full&&!i.checked}
+ if(t.id==='horizon')edit({[deep.length?'z':'h']:t.value});
+ else if(t.dataset.item){const full=i=>i.t?.trim()||i.n?.trim()||i.l||i.w||i.u||i.x;if(rowsNow().some(i=>!full(i))){const l=rowsNow().filter(full);setTimeout(()=>{if(ui.page==='items')setRows(l,'tidy')})}}
  else if(t.id==='wantlink'){wantLink=t.checked;drawPanel();$('#wantlink').focus()}
  else if(t.id==='linkdefault'){mark();S.prefs.linkDefault=wantLink=t.checked;save();render()}
- else if(t.id==='place'&&t.value){mark();settle(t.value,ui.chart,keyAt(sel));save();render()}
+ else if(t.id==='place'&&t.value){const c=ui.chart,k=keyAt(sel);turnTo(()=>{plant(takeAway({loose:t.value}),c,k);return true});render()}
  else if(t.id==='inproject'){const at=loose||ui.chart;if(t.value==='+'){t.value=(looseItem(at)||S.charts[at]).p||'';newProject(at)}else setProject(at,t.value)}
  else if(t.id==='addchart'&&t.value)setProject(t.value,project)
  else if(t.id==='bfile'){
@@ -727,6 +843,7 @@ document.addEventListener('keydown',e=>{
  if($('#dlg').open)return;
  if((e.ctrlKey||e.metaKey)&&/^k$/i.test(e.key)){e.preventDefault();return openSearch()}
  if((e.ctrlKey||e.metaKey)&&!typing&&/^[zy]$/i.test(e.key)){e.preventDefault();return void(e.shiftKey||/y/i.test(e.key)?DO.redo():DO.undo())}
+ if(a.id==='title'&&ui.page==='loose'){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();a.blur()}return}
  if(a.id==='title'&&!e.isComposing){
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const order=[4,...RING],n=order.indexOf(sel%9)+1;
    if(n<9){select((sel/9|0)*9+order[n]);writeHere()}else a.blur();return}
