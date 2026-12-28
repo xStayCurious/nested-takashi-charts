@@ -26,7 +26,7 @@ Until this is done the app works fully, but saves only in the browser or a local
    - `https://netacha.example.com/api/google/callback` (your domain)
    - `https://netacha.YOUR-ACCOUNT.workers.dev/api/google/callback`
    - `http://localhost:8787/api/google/callback` for local testing
-6. In Cloudflare, open the Worker, then **Settings > Variables and Secrets**. Add two entries, both of type **Secret** (other types are cleared by the next deploy):
+6. In Cloudflare, open the Worker, then **Settings > Variables and Secrets**. Add two entries, both of type **Secret** (the similar list in the **Build** section also works, but takes effect at the next deploy):
    - `GOOGLE_CLIENT_ID`: the client ID
    - `GOOGLE_CLIENT_SECRET`: the client secret
 7. Never put the client secret in this repository, a chat or an email. Replacing it later signs everyone out, and loses nothing.
