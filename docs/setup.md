@@ -26,8 +26,10 @@ Until this is done the app works fully, but saves only in the browser or a local
    - `https://nehacha.example.com/api/google/callback` (your domain)
    - `https://nehacha.YOUR-ACCOUNT.workers.dev/api/google/callback`
    - `http://localhost:8787/api/google/callback` for local testing
-6. Put the **client ID** in `wrangler.jsonc` as `GOOGLE_CLIENT_ID` and push. It is public by design.
-7. Put the **client secret** in Cloudflare only: open the Worker, then **Settings > Variables and Secrets**, and add a **Secret** named `GOOGLE_CLIENT_SECRET`. Never put it in this repository, a chat or an email. Replacing it later signs everyone out, and loses nothing.
+6. In Cloudflare, open the Worker, then **Settings > Variables and Secrets**. Add two entries, both of type **Secret** (other types are cleared by the next deploy):
+   - `GOOGLE_CLIENT_ID`: the client ID
+   - `GOOGLE_CLIENT_SECRET`: the client secret
+7. Never put the client secret in this repository, a chat or an email. Replacing it later signs everyone out, and loses nothing.
 8. While the publishing status is **Testing**, only the test users you list under **Audience** can sign in (up to 100), and their permission expires after seven days. Select **Publish app** there when you are ready. Google may ask you to verify the app name and domain before it shows them on the sign-in screen.
 
 To check it, open `/api/google` on your site. It should say `{"ready":true}`.
@@ -42,4 +44,4 @@ The Pi serves only the plain files, so Google sign-in there works without the Wo
 
 ## Run it locally
 
-`npm start` serves it at <http://localhost:8787>. To try Google sign-in locally, put `GOOGLE_CLIENT_SECRET=...` in a file named `.dev.vars`, which Git ignores. `npm test` runs the tests.
+`npm start` serves it at <http://localhost:8787>. To try Google sign-in locally, put `GOOGLE_CLIENT_ID=...` and `GOOGLE_CLIENT_SECRET=...` in a file named `.dev.vars`, which Git ignores. `npm test` runs the tests.

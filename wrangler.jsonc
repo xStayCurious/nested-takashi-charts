@@ -3,8 +3,7 @@
   "compatibility_date": "2026-12-01",
   // The app itself is plain files. Only /api/ runs code, to keep people signed in to Google.
   "main": "worker/index.js",
-  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
-  // The client ID is public. The client secret is NOT: add it in the dashboard as a secret
-  // named GOOGLE_CLIENT_SECRET, never here. See docs/setup.md.
-  "vars": { "GOOGLE_CLIENT_ID": "" }
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] }
+  // Google sign-in needs two secrets, added in the Cloudflare dashboard and never here:
+  // GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. See docs/setup.md.
 }
