@@ -2,7 +2,7 @@
 // HttpOnly cookie in the person's own browser, and is swapped here for passes that last about an hour.
 // Charts never come through this code; the browser sends them straight to Google.
 const SCOPE='https://www.googleapis.com/auth/drive.file';
-const SESSION='__Host-nehacha',LOGIN='__Host-nehacha-login',MONTHS6=180*86400;
+const SESSION='__Host-netacha',LOGIN='__Host-netacha-login',MONTHS6=180*86400;
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt());
@@ -11,7 +11,7 @@ const random=()=>b64(crypto.getRandomValues(new Uint8Array(32)));
 // The cookie key comes from the client secret, so there is one secret to manage. Replacing it signs everyone out.
 async function key(env){
  const k=await crypto.subtle.importKey('raw',enc.encode(env.GOOGLE_CLIENT_SECRET),'HKDF',false,['deriveKey']);
- return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(),info:enc.encode('nehacha cookie v1')},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(),info:enc.encode('netacha cookie v1')},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 async function seal(env,use,value){
  const iv=crypto.getRandomValues(new Uint8Array(12)),c=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(use)},await key(env),enc.encode(JSON.stringify(value)));

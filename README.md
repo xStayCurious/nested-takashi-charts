@@ -1,6 +1,6 @@
-# Nehacha
+# Netacha
 
-Nehacha (nested Harada charts) is a place to outline your life direction and long-term goals on a 64-square Harada chart (the Takashi Harada method). Open any square as a chart of its own.
+Netacha (nested Takashi charts) is a place to outline your life direction and long-term goals on a 64-square Harada chart (the Takashi Harada method). Open any square as a chart of its own.
 
 It is a static web app that works offline and can be installed on a phone or computer. Charts are saved in the browser and, if you choose, as Markdown files in your own Google Drive or a local folder. There is no database. One small Cloudflare Worker keeps people signed in to Google, and it stores nothing.
 

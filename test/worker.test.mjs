@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
-const O='https://nehacha.test',env={GOOGLE_CLIENT_ID:'id',GOOGLE_CLIENT_SECRET:'shh'},SCOPE='https://www.googleapis.com/auth/drive.file';
+const O='https://netacha.test',env={GOOGLE_CLIENT_ID:'id',GOOGLE_CLIENT_SECRET:'shh'},SCOPE='https://www.googleapis.com/auth/drive.file';
 const post=(p,cookie='',origin=O,body='{}')=>worker.fetch(new Request(O+p,{method:'POST',headers:{Origin:origin,Cookie:cookie},body}),env);
 const get=(p,cookie='')=>worker.fetch(new Request(O+p,{headers:{Cookie:cookie}}),env);
 const jar=r=>r.headers.getSetCookie().map(c=>c.split(';')[0]).filter(c=>!c.endsWith('=')).join('; ');
@@ -15,7 +15,7 @@ test('sign-in, renewal and sign-out',async()=>{
  const{r,q,seen}=await signIn();
  assert.equal(q.get('scope'),SCOPE);assert.equal(q.get('access_type'),'offline');assert.equal(q.get('redirect_uri'),O+'/api/google/callback');
  assert.equal(r.headers.get('Location'),'/?google=ok');assert.equal(seen[0].code,'c');assert.ok(seen[0].code_verifier);
- const c=r.headers.getSetCookie().find(c=>c.startsWith('__Host-nehacha='));
+ const c=r.headers.getSetCookie().find(c=>c.startsWith('__Host-netacha='));
  for(const w of['HttpOnly','Secure','SameSite=Strict','Path=/'])assert.match(c,new RegExp(w));
  assert.doesNotMatch(c,/long-lived/);
  const s2=reply({access_token:'hour',expires_in:3599}),t=await post('/api/google/token',jar(r));
