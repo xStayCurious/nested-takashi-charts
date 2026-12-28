@@ -328,3 +328,7 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 .out h2{margin-top:22px}.out .btns select{width:auto;max-width:100%}.out .btns{justify-content:flex-start}
 .pair-row{display:flex;align-items:center}.pair-row .li{flex:1;min-width:0}
 .pdot{width:11px;height:11px;border-radius:3px;flex:none;border:3px solid var(--c)}
+
+.tabs small{opacity:.75;font-weight:400;color:inherit}
+.items:has([data-do=itemmove]) .tool{width:35px}
+.hops{display:grid;gap:8px;margin:12px 0}.hops button{text-align:left}

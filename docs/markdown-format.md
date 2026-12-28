@@ -36,7 +36,7 @@ link: 3x3
 | `## Heading` | The eight pillars, in reading order around the centre |
 | `- Item` | The eight squares around that pillar, in the same order |
 | `> Text` | Notes for the line above |
-| `+ List` | Starts the list for the line above. Its items follow, indented |
+| `+ List: Name` | Starts a list for the line above. A square can have several; the name is optional. Its items follow, indented |
 | `+ Path: Name` | Starts a path for the line above. A square can have several; the name is optional. `{here}` marks the current stage |
 | `{Name}` | Horizon. An unknown name creates a new one |
 | `{#2e7d3e}` | Colour |

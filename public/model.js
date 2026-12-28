@@ -58,16 +58,16 @@ export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.
 export const HEX=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9]{1,40}$/i, KEY=/^(g|p[0-7]|a[0-7][0-7])$/;
 export const cleanName=n=>n.replace(/[{}\n\r]/g,'');
 export const str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
-/* A list (l) is an array of {t,n}. Paths (w) are an array of {t:name, s:stages}, and among stages h:1 marks where the person is now. Blank rows are dropped. */
+/* Lists (l) and paths (w) are both arrays of {t:name, s:items}, an item being {t,n}. In a path, h:1 marks where the person is now. Blank rows are dropped. */
 export function tidy(list,path){
  if(!Array.isArray(list))return[];let here=false;
  return list.filter(i=>i&&(str(i.t,400).trim()||str(i.n,20000).trim())).map(i=>{const o={},t=str(i.t,400).trim(),n=str(i.n,20000);
   if(t)o.t=t;if(n.trim())o.n=n;if(path&&i.h&&!here){o.h=1;here=true}return o});
 }
-/* Before there could be several, w held one path's stages directly. */
-export function tidyPaths(w){
+/* Before there could be several, l and w each held one list of items directly. */
+export function tidyGroups(w,path){
  if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
- return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...(isFeeling(p.f)?{f:p.f}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
+ return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...(isFeeling(p.f)?{f:p.f}:{}),s:tidy(p.s,path)}}).filter(p=>p.t||p.s.length);
 }
 /* What a square can hold. A loose item is the same thing, waiting for a place. */
 function tidyCell(v,horizons){
@@ -77,7 +77,7 @@ function tidyCell(v,horizons){
  if(HEX.test(v.c))o.c=v.c;
  if(isFeeling(v.s))o.s=v.s;
  if(horizons.some(h=>h.id===v.h))o.h=v.h;
- const l=tidy(v.l),w=tidyPaths(v.w);if(l.length)o.l=l;if(w.length)o.w=w;
+ const l=tidyGroups(v.l),w=tidyGroups(v.w,true);if(l.length)o.l=l;if(w.length)o.w=w;
  return o;
 }
 export function normalise(r){

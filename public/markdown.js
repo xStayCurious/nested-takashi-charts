@@ -1,6 +1,6 @@
 // Charts as Markdown: one file per chart, plus "Settings.md", "Loose thoughts.md" and, once there are any, "Projects.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,FEELINGS,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,filled,tidy,tidyPaths} from './model.js';
+import {S,FEELINGS,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,filled,tidyGroups} from './model.js';
 
 export const SETTINGS='@settings',THOUGHTS='@thoughts',PROJECTS='@projects';
 const EMPTY='(empty)';
@@ -39,7 +39,7 @@ export function fileNames(foreign=new Set()){
 /* ---------- Writing ---------- */
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
 /* A square's list and paths. The + keeps them apart from the squares, which use -. */
-const extras=(v,pad)=>[['List',tidy(v.l)],...tidyPaths(v.w).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
+const extras=(v,pad)=>[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
  `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${i.h?' {here}':''}`,...notes(i.n,pad+'    ')])]:[]);
 const projectOf=x=>{const p=S.projects.find(p=>p.id===x.p);return p&&horizonToken(p,S.projects)};
 function chartText(id,names){
@@ -110,8 +110,8 @@ function item(raw,loose){
 /* Lists, paths and their notes under a line. st.sub is the one being read; get() gives the square they belong to.
    Returns whether the line was one of them. */
 function nested(l,st,get){let m;
- if(m=/^(\s*)\+ (?:(list)|path(?::\s*(.*))?)\s*$/i.exec(l)){const v=get(),p={t:m[3]||'',s:[]};
-  p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));if(m[2])v.l??=[];else(v.w??=[]).push(p);st.sub={list:m[2]?v.l:p.s,path:!m[2],in:m[1].length};return true}
+ if(m=/^(\s*)\+ (?:(list)|path)(?::\s*(.*))?\s*$/i.exec(l)){const v=get(),p={t:m[3]||'',s:[]};
+  p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));(m[2]?v.l??=[]:v.w??=[]).push(p);st.sub={list:p.s,path:!m[2],in:m[1].length};return true}
  const sub=st.sub;if(!sub||!l.trim())return false;
  if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
   const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);return true}
@@ -122,8 +122,8 @@ function nested(l,st,get){let m;
 const addNote=(v,l)=>{v.n=v.n===undefined?l:v.n+'\n'+l};
 function finish(v){
  if(v.n!==undefined){v.n=v.n.slice(0,20000);if(!v.n.trim())delete v.n}
- if(v.l){v.l=tidy(v.l);if(!v.l.length)delete v.l}
- if(v.w){v.w=tidyPaths(v.w);if(!v.w.length)delete v.w}
+ if(v.l){v.l=tidyGroups(v.l);if(!v.l.length)delete v.l}
+ if(v.w){v.w=tidyGroups(v.w,true);if(!v.w.length)delete v.w}
  return v;
 }
 /* Loose items have an id of their own, so that one can be renamed here and added to there. Older files had only text. */

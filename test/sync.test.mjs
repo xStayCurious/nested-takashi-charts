@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyPaths,feelingsWithin} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -65,11 +65,11 @@ test('lists: both devices keep their additions and removals',async()=>{
  const io=remote(),A=device(example()),B=device(example()),L=(...t)=>t.map(t=>({t}));
  on(A,()=>put('life','a00',{t:'Books',l:L('one','two','three'),w:[{t:'start',h:1},{t:'end'}]}));A.s=normalise(A.s);await sync(io,A);await sync(io,B);
  assert.deepEqual(B.s.charts.life.cells.a00,A.s.charts.life.cells.a00);
- on(A,()=>put('life','a00',{...cell('life','a00'),l:L('one','one and a half','two')}));
- on(B,()=>put('life','a00',{...cell('life','a00'),l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'three'}],w:[{s:[{t:'start'},{t:'end',h:1}]}]}));
+ on(A,()=>put('life','a00',{...cell('life','a00'),l:[{s:L('one','one and a half','two')}]}));
+ on(B,()=>put('life','a00',{...cell('life','a00'),l:[{s:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'three'}]}],w:[{s:[{t:'start'},{t:'end',h:1}]}]}));
  await sync(io,A);await sync(io,B);await sync(io,A);
  assert.deepEqual(A.s.charts.life.cells.a00,B.s.charts.life.cells.a00);
- assert.deepEqual(A.s.charts.life.cells.a00,{t:'Books',l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'one and a half'}],w:[{s:[{t:'start'},{t:'end',h:1}]}]});
+ assert.deepEqual(A.s.charts.life.cells.a00,{t:'Books',l:[{s:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'one and a half'}]}],w:[{s:[{t:'start'},{t:'end',h:1}]}]});
 });
 test('several paths: each device can work on its own',async()=>{
  const io=remote(),A=device(example()),B=device(example()),P=(t,...s)=>({t,s:s.map(t=>({t}))}),set=(d,...w)=>on(d,()=>put('life','a51',{t:'Arabic',w})),feel=(p,f)=>({...p,f});
@@ -96,14 +96,14 @@ test('a feeling is seen from every level above it',()=>{
 test('loose items and projects survive the trip and merge between devices',async()=>{
  const io=remote(),A=device(example()),B=device(example()),L=(...t)=>t.map(t=>({t}));
  await sync(io,A);await sync(io,B);assert(![...io.fs.values()].some(f=>f.name==='Projects.md'));
- on(A,()=>{S.projects=[{id:'pa',name:'Move: abroad',color:'#112233'}];S.charts.life.p='pa';S.inbox.push({id:'q1',t:'Pack',n:'why\nnot',l:L('socks','{a}'),w:[{t:'Visa',f:2,s:[{t:'ask',h:1}]}],s:4,p:'pa'},{id:'q2',l:L('untitled list')})});
+ on(A,()=>{S.projects=[{id:'pa',name:'Move: abroad',color:'#112233'}];S.charts.life.p='pa';S.inbox.push({id:'q1',t:'Pack',n:'why\nnot',l:[{s:L('socks','{a}')}],w:[{t:'Visa',f:2,s:[{t:'ask',h:1}]}],s:4,p:'pa'},{id:'q2',l:[{s:L('untitled list')}]})});
  await sync(io,A);await sync(io,B);assert.deepEqual(B.s.inbox,A.s.inbox);assert.equal(B.s.charts.life.p,'pa');assert.deepEqual(B.s.projects,A.s.projects);
  assert.match([...io.fs.values()].find(f=>f.name.startsWith('A life')).text,/project: "Move: abroad"/);
  // renamed here, added to there, in a renamed project
- on(A,()=>{S.inbox.find(x=>x.id==='q1').t='Pack light';S.projects[0].name='Japan'});on(B,()=>{S.inbox.find(x=>x.id==='q1').l.push({t:'hat'});S.inbox.push({id:'zz',t:'Same'})});
+ on(A,()=>{S.inbox.find(x=>x.id==='q1').t='Pack light';S.projects[0].name='Japan'});on(B,()=>{S.inbox.find(x=>x.id==='q1').l[0].s.push({t:'hat'});S.inbox.push({id:'zz',t:'Same'})});
  on(A,()=>S.inbox.push({id:'yy',t:'Same'}));
  for(const d of[A,B,A,B])await sync(io,d);
- assert.deepEqual(texts(A.s),texts(B.s));const q=A.s.inbox.find(x=>x.id==='q1');assert.equal(q.t,'Pack light');assert.equal(q.l.length,3);assert.equal(A.s.projects[0].name,'Japan');assert.equal(A.s.inbox.filter(x=>x.t==='Same').length,1);
+ assert.deepEqual(texts(A.s),texts(B.s));const q=A.s.inbox.find(x=>x.id==='q1');assert.equal(q.t,'Pack light');assert.equal(q.l[0].s.length,3);assert.equal(A.s.projects[0].name,'Japan');assert.equal(A.s.inbox.filter(x=>x.t==='Same').length,1);
  on(B,()=>{S.projects=[];setS(normalise(S))});await sync(io,B);await sync(io,A);
  assert.deepEqual(A.s.projects,[]);assert.equal(A.s.charts.life.p,undefined);assert(A.s.inbox.some(x=>x.id==='q1'),'things in a deleted project stay');assert(![...io.fs.values()].some(f=>f.name==='Projects.md'));
 });
@@ -113,16 +113,24 @@ test('loose thoughts saved before they had ids do not double up',async()=>{
  for(const d of[A,B])for(const f of Object.values(d.rec.files))if(f.name==='Loose thoughts.md'){f.text=text;f.rev=''}
  for(const d of[A,B,A,B])await sync(io,d);assert.equal(A.s.inbox.length,2);assert.deepEqual(A.s.inbox,B.s.inbox);
  const s=load([{name:'Loose thoughts.md',text:'---\nharada: thoughts\n---\n- by hand {project: Garden}\n  stray\n  + List\n    - seeds'}]);
- assert.equal(s.projects[0].name,'Garden');assert.deepEqual(s.inbox[0].l,[{t:'seeds'}]);assert.equal(s.inbox[0].n,'stray');assert.equal(s.inbox[0].p,s.projects[0].id);
+ assert.equal(s.projects[0].name,'Garden');assert.deepEqual(s.inbox[0].l,[{s:[{t:'seeds'}]}]);assert.equal(s.inbox[0].n,'stray');assert.equal(s.inbox[0].p,s.projects[0].id);
 });
 test('the older progress marks become feelings',()=>{
  const c=Object.values(load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n## Piano {stage: just an idea}\n- a {Stage: Part of my life}\n- b {feeling: reaching}\n- c {feeling: Needs care}\n- d {feeling: curious}\n- e {feeling: resting}'}]).charts)[0].cells;
  assert.deepEqual([c.p0,c.a00,c.a01,c.a02,c.a03,c.a04],[{t:'Piano',s:1},{t:'a',s:3},{t:'b',s:2},{t:'c',s:4},{t:'d',s:5},{t:'e',s:6}]);
 });
+test('named lists: a book moved from one to the other stays moved',async()=>{
+ const io=remote(),A=device(example()),B=device(example()),P=(t,...s)=>({t,s:s.map(t=>({t}))}),set=(d,...l)=>on(d,()=>put('life','a51',{t:'Fantasy',l}));
+ set(A,P('Read','Earthsea'),P('To read','Piranesi','Jonathan Strange'));await sync(io,A);await sync(io,B);
+ set(A,P('Read','Earthsea','Piranesi'),P('To read','Jonathan Strange'));set(B,P('Read','Earthsea'),P('To read','Piranesi','Jonathan Strange','The Hobbit'));
+ for(const d of[A,B,A])await sync(io,d);
+ assert.deepEqual(A.s.charts.life.cells.a51.l,[P('Read','Earthsea','Piranesi'),P('To read','Jonathan Strange','The Hobbit')]);assert.deepEqual(texts(A.s),texts(B.s));
+ assert.match([...io.fs.values()].map(f=>f.text).join(),/\+ List: To read\n    - Jonathan/);
+});
 test('a list written by hand is read, and stray lines still become notes',()=>{
  const s=load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n+ List\n  - top\n\n## One\n- a\n  + list\n    * first\n\n      > why\n    - second\n  > about a\n  + Path\n    1. go {here}\n    2) on\nstray\n- b'}]);
  const c=Object.values(s.charts)[0].cells;
- assert.deepEqual(c.g.l,[{t:'top'}]);assert.deepEqual(c.a00,{t:'a',l:[{t:'first',n:'why'},{t:'second'}],n:'about a\nstray',w:[{s:[{t:'go',h:1},{t:'on'}]}]});assert.equal(c.a01.t,'b');
+ assert.deepEqual(c.g.l,[{s:[{t:'top'}]}]);assert.deepEqual(c.a00,{t:'a',l:[{s:[{t:'first',n:'why'},{t:'second'}]}],n:'about a\nstray',w:[{s:[{t:'go',h:1},{t:'on'}]}]});assert.equal(c.a01.t,'b');
 });
 test('an emptied folder is refilled, not treated as deletion',async()=>{
  const io=remote(),A=device(example());await sync(io,A);io.fs.clear();await sync(io,A);
@@ -204,12 +212,12 @@ test('random edits on three devices always converge',async()=>{
    const ids=Object.keys(S.charts),id=ids[rnd(ids.length)],k=['g','p'+rnd(3),'a'+rnd(3)+rnd(3)][rnd(3)];
    switch(rnd(12)){
     case 9:if(rnd(2)&&S.projects.length)S.projects.splice(rnd(S.projects.length),1);else S.projects.push({id:'p'+d.rec.root+ ++n,name:['Home','Work'][rnd(2)],color:'#445566'});setS(normalise(S));break;
-    case 10:{const pj=S.projects[rnd(S.projects.length||1)]?.id,x=S.inbox[rnd(S.inbox.length||1)];if(rnd(2)&&x){if(pj)x.p=pj;x.l=[...(x.l||[]),{t:'l'+rnd(4)}]}else for(const y of Object.values(S.charts))if(!y.parent&&pj)y.p=pj;setS(normalise(S));break}
+    case 10:{const pj=S.projects[rnd(S.projects.length||1)]?.id,x=S.inbox[rnd(S.inbox.length||1)];if(rnd(2)&&x){if(pj)x.p=pj;x.l=[...(x.l||[]),{t:['','Read'][rnd(2)],s:[{t:'l'+rnd(4)}]}]}else for(const y of Object.values(S.charts))if(!y.parent&&pj)y.p=pj;setS(normalise(S));break}
     case 11:if(S.inbox.length){const x=S.inbox[rnd(S.inbox.length)];if(rnd(2))x.t='re '+rnd(5);else S.inbox=S.inbox.filter(y=>y!==x)}break;
-    case 7:case 8:{const v=cell(id,k),f=rnd(2)?'l':'w',ways=f==='w'?(v.w||[]).map(p=>({...p})):0,wi=ways?rnd(3):0,x=((ways?ways[wi]?.s:v.l)||[]).map(i=>({...i})),at=rnd(x.length+1);
+    case 7:case 8:{const v=cell(id,k),f=rnd(2)?'l':'w',ways=(v[f]||[]).map(p=>({...p})),wi=ways?rnd(3):0,x=((ways?ways[wi]?.s:v.l)||[]).map(i=>({...i})),at=rnd(x.length+1);
      if(rnd(3)&&x.length)x.splice(at,1);else if(rnd(2)&&x[at])x[at].n='n'+n++;else x.splice(at,0,{t:'item'+rnd(5)});
      if(f==='w')x.forEach((i,j)=>{delete i.h;if(j===at)i.h=1});if(ways){if(wi<ways.length)ways[wi].s=x;else ways.push({t:['','A','B'][rnd(3)],s:x})}
-     put(id,k,{...v,[f]:ways?tidyPaths(ways):x});break}
+     put(id,k,{...v,[f]:ways?tidyGroups(ways,f==='w'):x});break}
     case 0:if(k!=='g')make({c:id,k},k[0]==='p'&&rnd(2)?'block':'goal');break;
     case 1:if(ids.length>2)delete S.charts[id];setS(normalise(S));break;
     case 2:if(S.charts[id].parent)await relink(id,['none','goal'][rnd(2)]);break;
