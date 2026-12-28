@@ -25,7 +25,8 @@ export const PALETTES={
 export const FEELINGS=['','Calling me','Reaching','At home','Needs care','Curious','Resting'];
 const isFeeling=n=>Number.isInteger(n)&&n>0&&n<FEELINGS.length;
 export const GOAL='#cf3420', SHAPES={Square:0,Soft:6,Round:16}, SIZES={Small:.88,Medium:1,Large:1.14};
-export const defaults=()=>({v:1,charts:{},inbox:[],
+/* Projects gather whole charts and loose items under one name. Both point to theirs with p. */
+export const defaults=()=>({v:1,charts:{},inbox:[],projects:[],
  horizons:[{id:'h1',name:'This season',color:'#e0532f'},{id:'h2',name:'This year',color:'#d19a00'},{id:'h3',name:'Three to five years',color:'#2a8f86'},{id:'h4',name:'Lifelong',color:'#5b57c9'}],
  prefs:{palette:'Origami',shape:'Soft',size:'Medium',look:'System',linkDefault:true,readFirst:true,terms:{g:'Goal',p:'Pillar',a:'Square'}}});
 
@@ -51,7 +52,7 @@ export function example(){
  s.inbox=[{id:'t1',t:'What did I love doing at twelve?'},{id:'t2',t:'Work less in summer'}];
  return normalise(s);
 }
-export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.inbox])===JSON.stringify([e.charts,e.inbox])};
+export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.inbox,S.projects])===JSON.stringify([e.charts,e.inbox,e.projects])};
 
 /* ---------- Validation: used for saved data and for imports ---------- */
 export const HEX=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9]{1,40}$/i, KEY=/^(g|p[0-7]|a[0-7][0-7])$/;
@@ -68,34 +69,42 @@ export function tidyPaths(w){
  if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
  return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...(isFeeling(p.f)?{f:p.f}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
 }
+/* What a square can hold. A loose item is the same thing, waiting for a place. */
+function tidyCell(v,horizons){
+ const o={};
+ if(str(v.t,1))o.t=str(v.t,400);
+ if(str(v.n,1))o.n=str(v.n,20000);
+ if(HEX.test(v.c))o.c=v.c;
+ if(isFeeling(v.s))o.s=v.s;
+ if(horizons.some(h=>h.id===v.h))o.h=v.h;
+ const l=tidy(v.l),w=tidyPaths(v.w);if(l.length)o.l=l;if(w.length)o.w=w;
+ return o;
+}
 export function normalise(r){
  if(!r||typeof r!=='object'||r.v!==1||!r.charts||typeof r.charts!=='object')throw Error('Not a chart backup');
  const s=defaults(),own=id=>typeof id==='string'&&Object.hasOwn(s.charts,id);
  if(Array.isArray(r.horizons))s.horizons=r.horizons.filter(h=>h&&ID.test(h.id)).map(h=>({id:h.id,name:cleanName(str(h.name,60)),color:HEX.test(h.color)?h.color:'#888888'}));
+ if(Array.isArray(r.projects)){const seen=new Set();s.projects=r.projects.filter(p=>p&&ID.test(p.id)&&!seen.has(p.id)&&seen.add(p.id)).map(p=>({id:p.id,name:cleanName(str(p.name,60)).replace(/["\\]/g,''),color:HEX.test(p.color)?p.color:'#7a7484'}))}
+ const inProject=p=>s.projects.some(x=>x.id===p);
  for(const[id,c]of Object.entries(r.charts)){
   if(!ID.test(id)||!c)continue;
   const cells={};
   for(const[k,v]of Object.entries(c.cells||{})){
    if(!KEY.test(k)||!v)continue;
-   const o={};
-   if(str(v.t,1))o.t=str(v.t,400);
-   if(str(v.n,1))o.n=str(v.n,20000);
-   if(HEX.test(v.c))o.c=v.c;
-   if(isFeeling(v.s))o.s=v.s;
-   if(s.horizons.some(h=>h.id===v.h))o.h=v.h;
-   const l=tidy(v.l),w=tidyPaths(v.w);if(l.length)o.l=l;if(w.length)o.w=w;
+   const o=tidyCell(v,s.horizons);
    if(Object.keys(o).length)cells[k]=o;
   }
   const p=c.parent;
   s.charts[id]={id,cells,fm:Array.isArray(c.fm)?c.fm.filter(x=>typeof x==='string').slice(0,200):[],parent:p&&KEY.test(p.k)&&p.k!=='g'?{c:p.c,k:p.k}:null,link:['none','goal','block'].includes(c.link)?c.link:'none'};
+  if(inProject(c.p))s.charts[id].p=c.p;
  }
  for(const c of Object.values(s.charts)){
   if(c.parent&&!own(c.parent.c))c.parent=null;
   const seen=new Set([c.id]);
   for(let x=c;x.parent&&own(x.parent.c);x=s.charts[x.parent.c]){if(seen.has(x.parent.c)){c.parent=null;break}seen.add(x.parent.c)}
-  if(!c.parent)c.link='none';else if(c.link==='block'&&c.parent.k[0]!=='p')c.link='goal';
+  if(c.parent)delete c.p;if(!c.parent)c.link='none';else if(c.link==='block'&&c.parent.k[0]!=='p')c.link='goal';
  }
- if(Array.isArray(r.inbox))s.inbox=r.inbox.filter(t=>t&&ID.test(t.id)).map(t=>({id:t.id,t:str(t.t,400)}));
+ if(Array.isArray(r.inbox))s.inbox=r.inbox.filter(t=>t&&ID.test(t.id)).map(t=>({id:t.id,...tidyCell(t,s.horizons),...(inProject(t.p)?{p:t.p}:{})}));
  const q=r.prefs||{},pick=(o,v,d)=>typeof v==='string'&&Object.hasOwn(o,v)?v:d,d=s.prefs;
  s.prefs={palette:pick(PALETTES,q.palette,d.palette),shape:pick(SHAPES,q.shape,d.shape),size:pick(SIZES,q.size,d.size),look:['System','Light','Dark'].includes(q.look)?q.look:'System',linkDefault:q.linkDefault!==false,readFirst:q.readFirst!==false,
   terms:{g:str(q.terms?.g,30)||'Goal',p:str(q.terms?.p,30)||'Pillar',a:str(q.terms?.a,30)||'Square'}};

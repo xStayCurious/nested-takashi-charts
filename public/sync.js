@@ -1,8 +1,8 @@
 // Two-way sync between the app and a folder of Markdown files.
 // Each file is compared with the copy both sides last agreed on (the base), so edits made
 // on two devices are merged square by square. When both changed one square, both texts are kept.
-import {S,setS,defaults,normalise,cell,put,uid,isExample,EIGHT,tidy,tidyPaths} from './model.js';
-import {toFiles,parseFile,mirrored,horizonToken,hash,SETTINGS,THOUGHTS} from './markdown.js';
+import {S,setS,defaults,normalise,cell,put,isExample,EIGHT,tidy,tidyPaths} from './model.js';
+import {toFiles,parseFile,mirrored,horizonToken,hash,SETTINGS,THOUGHTS,PROJECTS} from './markdown.js';
 
 const KEYS=['g',...EIGHT.map(i=>'p'+i),...EIGHT.flatMap(i=>EIGHT.map(j=>'a'+i+j))];
 const flat=(l,path)=>l?JSON.stringify(tidy(l,path).map(i=>[i.t||'',(i.n||'').trim(),i.h||0])):'[]';
@@ -47,8 +47,26 @@ function mergeCell(l,r,b){
  for(const[f,i]of[['l',5],['w',6]]){const x=three(L[i],R[i],B[i]),v=x===undefined?(f==='w'?mergePaths:mergeList)(l?.[f],r?.[f],b?.[f]):x===L[i]?l?.[f]:r?.[f];if(v?.length)o[f]=v}
  return o;
 }
+/* Horizons and projects: merged by id, one property at a time. */
+function mergeNamed(L,R,B){
+ const by=l=>new Map((l||[]).map(h=>[h.id,h])),lm=by(L),rm=by(R),bm=by(B),s=JSON.stringify;
+ return[...new Set([...rm.keys(),...lm.keys()])].map(id=>{const l=lm.get(id),r=rm.get(id),b=bm.get(id);
+  if(l&&r)return B?{id,name:three(l.name,r.name,b?.name)??l.name,color:three(l.color,r.color,b?.color)??l.color}:r;
+  const x=l||r;return b&&s(x)===s(b)?null:x}).filter(Boolean);
+}
+/* Loose items written before they had ids take one from the same text elsewhere, so nothing doubles up. */
+function giveIds(R,B,L){
+ const words=v=>(v.t||'').trim();
+ const lend=(list,...from)=>{const used=new Set(list.map(v=>v.id).filter(Boolean));
+  for(const v of list)if(!v.id){const t=words(v),hit=from.flatMap(l=>l||[]).find(o=>o.id&&t&&words(o)===t&&!used.has(o.id));
+   let id=hit?.id||'n'+hash(t);while(used.has(id))id+='x';v.id=id;used.add(id)}};
+ if(R)lend(R,L,B);if(B)lend(B,R,L);
+ // The same thought written down on two devices is one thought.
+ if(R){const known=new Set([...R,...B||[]].map(v=>v.id)),taken=new Set(L.map(v=>v.id));
+  for(const v of L)if(!known.has(v.id)&&words(v)){const hit=R.find(o=>words(o)===words(v)&&!taken.has(o.id));if(hit){v.id=hit.id;taken.add(hit.id)}}}
+}
 const meta=p=>JSON.stringify([p.parentId||'',p.k||'',p.link]);
-const sameChart=(a,b)=>a&&b&&meta(a)===meta(b)&&JSON.stringify(a.fm)===JSON.stringify(b.fm)&&KEYS.every(k=>eq(a.cells[k],b.cells[k]));
+const sameChart=(a,b)=>a&&b&&meta(a)===meta(b)&&(a.p||'')===(b.p||'')&&JSON.stringify(a.fm)===JSON.stringify(b.fm)&&KEYS.every(k=>eq(a.cells[k],b.cells[k]));
 
 /* Bring remote files into S, then say what must be written back.
    remote: [{rid,name,rev,text}] (or already parsed as p); base: {key:{rid,rev,name,text}}. */
@@ -75,11 +93,18 @@ export function reconcile(remote,base={},{mergeCopies=false}={}){
  // Horizon names can change on another device, so look in every known list before adding one.
  const lists=[S.horizons,R.get(SETTINGS)?.p.horizons||[],B.get(SETTINGS)?.horizons||[]].map(l=>[...l]);
  const added=[];
- const horizon=t=>{for(const l of[...lists,added])for(const h of l)if(horizonToken(h,l).toLowerCase()===t.toLowerCase()||'id:'+h.id===t)return h.id;
+ const finder=(t,lists,added)=>{for(const l of[...lists,added])for(const h of l)if(horizonToken(h,l).toLowerCase()===t.toLowerCase()||'id:'+h.id===t)return h.id;
   if(/^id:/i.test(t))return'';
   const h={id:'n'+hash(t.toLowerCase()),name:t.slice(0,60),color:'#7a7484'};added.push(h);return h.id};
+ const horizon=t=>finder(t,lists,added);
+ const plists=[S.projects,R.get(PROJECTS)?.p.projects||[],B.get(PROJECTS)?.projects||[]].map(l=>[...l]),pnew=[];
+ const project=t=>finder(t,plists,pnew);
+ const rt=R.get(THOUGHTS)?.p,bt=B.get(THOUGHTS);
+ giveIds(rt?.list,bt?.list,S.inbox);
+ for(const v of[...rt?.list||[],...bt?.list||[]]){if(v.hz){const h=horizon(v.hz);if(h)v.h=h;delete v.hz}if(v.pj){const p=project(v.pj);if(p)v.p=p;delete v.pj}}
  const stems={};for(const{p}of R.values())if(p.id)stems[p.base.toLowerCase()]=p.id;
  for(const p of[...[...R.values()].map(e=>e.p),...copies.map(e=>e.p),...B.values(),...L.values()])if(p.cells){
+  if(p.pj)p.p=project(p.pj);
   for(const k in p.cells){const v=p.cells[k];if(v.hz){const h=horizon(v.hz);if(h)v.h=h;delete v.hz}}
   if(!p.parentId&&p.parentName)p.parentId=stems[p.parentName.toLowerCase()]||'';
  }
@@ -92,20 +117,20 @@ export function reconcile(remote,base={},{mergeCopies=false}={}){
   const pick=(l,r,b)=>bs?three(l,r,b)??l:r;
   for(const k of['palette','shape','size','look','linkDefault','readFirst'])S.prefs[k]=pick(S.prefs[k],rs.prefs[k],bs?.prefs[k]);
   for(const k of['g','p','a'])S.prefs.terms[k]=pick(S.prefs.terms[k],rs.prefs.terms[k],bs?.prefs.terms[k]);
-  const by=l=>new Map((l||[]).map(h=>[h.id,h])),lm=by(S.horizons),rm=by(rs.horizons),bm=by(bs?.horizons);
   if(!bs&&JSON.stringify(S.horizons)===JSON.stringify(defaults().horizons))S.horizons=rs.horizons;
-  else S.horizons=[...new Set([...rm.keys(),...lm.keys()])].map(id=>{const l=lm.get(id),r=rm.get(id),b=bm.get(id),s=JSON.stringify;
-   if(l&&r)return bs?{id,name:three(l.name,r.name,b?.name)??l.name,color:three(l.color,r.color,b?.color)??l.color}:r;
-   const x=l||r;return b&&s(x)===s(b)?null:x}).filter(Boolean);
+  else S.horizons=mergeNamed(S.horizons,rs.horizons,bs?.horizons);
  }
- // Loose thoughts
- const rt=R.get(THOUGHTS)?.p,bt=B.get(THOUGHTS);
+ // Projects. The file is only there while there are some, so a missing one can mean the last was deleted.
+ const rp=R.get(PROJECTS)?.p,bp=B.get(PROJECTS);
+ if((rp||bp)&&!(rp&&bp&&base[PROJECTS].text===R.get(PROJECTS).text)){changed=true;S.projects=mergeNamed(S.projects,rp?.projects||[],bp?.projects)}
+ // Loose items
  if(rt&&!(bt&&base[THOUGHTS].text===R.get(THOUGHTS).text)){
   changed=true;
   // New ones from here first, then the remote list in its own order, so every device agrees.
-  const at=new Map(S.inbox.map(t=>[t.t.trim(),t])),b=bt?.list||[],r=[...new Set(rt.list)];
-  S.inbox=[...[...at].filter(([t])=>!r.includes(t)&&!b.includes(t)).map(([,x])=>x),
-   ...r.filter(t=>at.has(t)||!b.includes(t)).map(t=>at.get(t)||{id:uid(),t})];
+  const by=l=>new Map((l||[]).map(v=>[v.id,v])),lm=by(S.inbox),bm=by(bt?.list),rm=by(rt.list),as=(a,b)=>eq(a,b)&&(a?.p||'')===(b?.p||'');
+  S.inbox=[...[...lm.values()].filter(v=>!rm.has(v.id)&&!(bm.has(v.id)&&as(v,bm.get(v.id)))),
+   ...[...rm.values()].map(r=>{const l=lm.get(r.id),b=bm.get(r.id);if(!l)return b&&as(r,b)?null:r;
+    const p=three(l.p||'',r.p||'',b?.p||'')??l.p;return{...mergeCell(l,r,b),id:r.id,p}}).filter(Boolean)];
  }
  // Charts
  const repeats=[],latest=new Map(L);
@@ -113,7 +138,7 @@ export function reconcile(remote,base={},{mergeCopies=false}={}){
  const take=(p,b)=>{
   const id=p.id,l=S.charts[id],lp=L.get(id);latest.set(id,p);changed=true;
   const parent=x=>x.parentId&&x.k?{c:x.parentId,k:x.k}:null;
-  const next={id,parent:parent(p),link:p.link,fm:p.fm,cells:{}};
+  const next={id,parent:parent(p),link:p.link,fm:p.fm,cells:{},p:!l?p.p:b?three(l.p||'',p.p||'',b.p||'')??l.p:p.p||l.p};
   if(!l||(b&&sameChart(lp,b)))for(const k in p.cells){if(own(p,k))next.cells[k]=p.cells[k]}
   else{
    const keepMine=b?meta(p)===meta(b)||meta(lp)!==meta(b):false;
@@ -142,6 +167,7 @@ export function reconcile(remote,base={},{mergeCopies=false}={}){
   x.parent=null;x.link='none';changed=true;
  }
  // Someone edited a shared square in the nested chart's file: pass it up to where it is stored.
+ S.projects.push(...pnew.filter(p=>!S.projects.some(x=>x.id===p.id)));
  S.horizons.push(...added.filter(h=>!S.horizons.some(x=>x.id===h.id)));
  setS(normalise(S));
  for(const[id,k,v,was,known]of repeats){
@@ -171,7 +197,7 @@ export async function runSync(io,rec,{onPull,save}){
  for(const f of left)await io.remove(f.rid);
  remote=remote.filter(f=>!left.includes(f));
  // From here to onPull nothing awaits, so no edit can slip in between.
- if(!Object.keys(rec.files).length&&isExample()&&remote.some(f=>parseFile(f.name,f.text)?.id))setS({...S,charts:{},inbox:[]});
+ if(!Object.keys(rec.files).length&&isExample()&&remote.some(f=>parseFile(f.name,f.text)?.id))setS({...S,charts:{},inbox:[],projects:[]});
  const plan=reconcile(remote,rec.files,{mergeCopies:io.mergeCopies});
  onPull(plan.changed);
  const next={};
