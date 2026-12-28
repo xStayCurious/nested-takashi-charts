@@ -366,8 +366,8 @@ dialog:has(.seekbox){margin-top:12px;padding:12px;overflow:hidden}
 .carried.up{box-shadow:0 12px 34px #0008}
 .carried>small{position:absolute;left:10px;bottom:calc(100% + 8px);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;padding:5px 11px;border-radius:8px;white-space:nowrap;max-width:calc(100vw - 40px);overflow:hidden;text-overflow:ellipsis}
 .left{opacity:.3}
-.into{outline:3px solid var(--accent);outline-offset:-2px;border-radius:10px}#rows li.into{background:color-mix(in oklab,var(--accent) 16%,var(--bg))}
-#rows li.before{box-shadow:0 -3px 0 var(--accent)}#rows li.after{box-shadow:0 3px 0 var(--accent)}
+.into{outline:3px solid var(--accent);outline-offset:-2px;border-radius:10px}#rows li.into,.linked li.into{background:color-mix(in oklab,var(--accent) 16%,var(--bg))}
+#rows li.before,.linked li.before{box-shadow:0 -3px 0 var(--accent)}#rows li.after,.linked li.after{box-shadow:0 3px 0 var(--accent)}
 
 /* Linked lists */
 .linked{margin:18px 0;border-left:3px solid var(--c,var(--accent));padding-left:12px}.lh{display:flex;align-items:center;gap:4px}
@@ -376,5 +376,15 @@ dialog:has(.seekbox){margin-top:12px;padding:12px;overflow:hidden}
 .linkbtn+.btns{margin-top:10px}.shown button{border:0;background:none;min-height:0;padding:2px;text-decoration:underline;color:inherit;font-size:inherit}
 .from{display:flex;align-items:center;gap:6px;margin:8px 0 0}.from svg{width:14px;height:14px}
 #linkform h3{font-size:15px;margin:16px 0 4px}#linkform summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600}
-.pick{display:flex;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}.pick input{flex:none;width:21px;height:21px;margin:0;accent-color:var(--accent)}.pick span{flex:1;min-width:0}.pick b,.pick span small{display:block;overflow-wrap:anywhere}.pick b{font-weight:500}.pick small{color:var(--mute)}
-#linkform .same{justify-content:flex-start;flex-wrap:wrap}
+.linked ul{list-style:none;margin:0;padding:0}.linked li{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--bg)}
+.linked li>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;border:0;background:none;padding:8px 6px;font-size:16px}.linked li>button:first-child>span:first-child{overflow-wrap:anywhere}
+.linked li .ok svg,.linked li .kind svg{width:15px;height:15px}.linked li small{color:var(--accent);font-weight:700}.linked li.past{opacity:.6}.linked li.here button{font-weight:700}.linked .tool{width:36px}
+.addin{display:flex;gap:8px;margin:8px 0}.addin input{flex:1;min-width:0}.plus[aria-expanded=true]{color:var(--accent)}
+.always{display:flex;align-items:center;gap:8px;margin:16px 0 -6px}.always svg{flex:none;width:17px;height:17px}
+.carried button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;color:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{cursor:pointer}.chip input{position:absolute;opacity:0;width:1px;height:1px}.chip span{display:flex;align-items:center;gap:7px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:var(--field)}.chip small{color:var(--mute)}
+.chip input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}.chip input:checked+span small{color:inherit}.chip input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+.pick{border-top:1px solid var(--line);padding:9px 2px}.pick label{display:flex;align-items:center;gap:12px;cursor:pointer}.pick input{flex:none;width:21px;height:21px;margin:0;accent-color:var(--accent)}.pick span{flex:1;min-width:0}.pick span small{display:block;overflow-wrap:anywhere}.pick b{display:flex;align-items:center;gap:7px;font-weight:500;overflow-wrap:anywhere}.pick b svg{flex:none;width:16px;height:16px}.pick small{color:var(--mute)}
+.pick .sub{margin:8px 0 2px 33px;font-size:14px;color:var(--mute);gap:9px;min-height:30px}.pick .sub input{width:17px;height:17px}.nosub .sub{display:none}
+#linkform>.btns:last-child{position:sticky;bottom:0;margin-bottom:0;padding:12px 0;background:var(--bg)}
+.linked li .kind{position:static;display:flex;align-items:center;gap:8px;margin-left:auto;font-style:normal;font-size:13px;color:var(--mute)}

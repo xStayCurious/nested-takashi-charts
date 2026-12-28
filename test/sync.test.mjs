@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose,nestIn,nestGroup,nestChart,linkLists,listPlaces,shownIn,sizeOf,beneath,eachGroup} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose,nestIn,nestGroup,nestChart,linkLists,listPlaces,shownIn,sizeOf,beneath,eachGroup,moveInto,swapItems,addTo} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -254,7 +254,7 @@ test('things dropped onto each other nest, and never into themselves',()=>{
  const y=make(null,'none');y.cells.g={t:'Top'};assert.deepEqual(nestChart(x.id,y.id),[y.id,'p0']);assert.equal(cell(y.id,'a00').t,'Piano');assert.equal(cell(x.id,'a00').t,'Scales');assert.equal(cell(y.id,'p0').n,'why');assert.equal(nestChart(y.id,x.id),null);valid();
 });
 test('a list shows others, wherever they go, and on every device',async()=>{
- const L=(...t)=>t.map(t=>({t})),top={c:'life',k:'g'},show=()=>shownIn(cell('life','g').l[0]).map(x=>x.g?x.g.s.map(i=>i.t).join():null);
+ const L=(...t)=>t.map(t=>({t})),top={c:'life',k:'g'},show=()=>shownIn(cell('life','g').l[0]).map(x=>x.g?x.g.s.map(i=>i.t).join():null).sort();
  const io=remote(),A=device(example()),B=device(example());await sync(io,A);await sync(io,B);
  on(A,()=>{put('life','a00',{t:'Sleep',l:[{t:'To read',s:L('a','b')}]});put('health','a12',{t:'Meals',l:[{s:[{t:'deep',l:[{t:'To read',s:L('c')}]}]}]});put('life','g',{t:'Life',l:[{t:'All',s:L('own')}]});
   assert(beneath({c:'health',k:'a12'},top));assert(beneath({c:'health',k:'a12'},{c:'life',k:'a01'}));assert(beneath({c:'life',k:'a01'},{c:'life',k:'p0'}));assert(!beneath({c:'life',k:'a01'},{c:'life',k:'p1'}));assert(!beneath({loose:'t1'},top));
@@ -262,10 +262,32 @@ test('a list shows others, wherever they go, and on every device',async()=>{
  await sync(io,A);await sync(io,B);on(B,()=>{assert.deepEqual(show(),['a,b','c']);
   const v=cell('life','a00');put('life','a00',{});put('life','a77',{...v,l:[{...v.l[0],t:'Renamed',s:L('a','b','new')}]});assert.deepEqual(show(),['a,b,new','c'])});
  on(A,()=>{const at={c:'health',k:'a12',path:[['l',0,0]]};setAt(at,{...getAt(at),l:[{...getAt(at).l[0],s:[]}]});nestIn({loose:'t1'},at,'l')}); // it can be empty for a while
- await sync(io,A);await sync(io,B);await sync(io,A);for(const d of[A,B])on(d,()=>assert.equal(show()[0],'a,b,new'));
+ await sync(io,A);await sync(io,B);await sync(io,A);for(const d of[A,B])on(d,()=>assert(show().includes('a,b,new')&&show().length===2));
  on(A,()=>{ // circles end, nothing twice, and a list that goes says so
   linkLists({c:'life',k:'a77'},0,[{...top,f:'l',i:0}]);assert.equal(show().length,2);assert.equal(shownIn(cell('life','a77').l[0]).length,2);
-  put('life','a77',{});assert.equal(show()[0],null);linkLists(top,0,[]);let n=0;eachPlace(v=>eachGroup(v,g=>n+=!!(g.id||g.r)));assert.equal(n,0)});
+  put('life','a77',{});assert(show().includes(null));linkLists(top,0,[]);let n=0;eachPlace(v=>eachGroup(v,g=>n+=!!(g.id||g.r)));assert.equal(n,0)});
+});
+test('a list can always include others by name, kind or parent, and leave one out',async()=>{
+ const L=(...t)=>t.map(t=>({t})),top={c:'life',k:'g'},g=()=>cell('life','g').l[0],show=()=>shownIn(g()).map(x=>x.g.s.map(i=>i.t).join()),io=remote(),A=device(example()),B=device(example());await sync(io,A);await sync(io,B);
+ on(A,()=>{put('life','g',{t:'Life',l:[{t:'All',s:[]}]});put('life','p1',{t:'Craft',l:[{t:'To Read',s:L('one')},{t:'Ideas',s:L('two')}]});put('health','a12',{t:'Meals',l:[{t:'to read',s:L('three')}],w:[{t:'Way',s:[{t:'go',h:1}]}]});S.inbox[0].l=[{t:'To read',s:L('loose')}];
+  linkLists(top,0,[],{always:['=to read']});assert.deepEqual(show(),['three','one']);
+  put('life','a50',{t:'New',l:[{t:'To read',s:L('joined')}]});assert.deepEqual(show(),['three','one','joined']);
+  linkLists(top,0,[],{always:['=to read'],except:[{c:'life',k:'p1',f:'l',i:0}]});assert.deepEqual(show(),['three','joined']);
+  linkLists(top,0,[],{always:['*w']});assert.deepEqual(show(),['go']);linkLists(top,0,[],{always:['*l','*w']});assert.deepEqual(show().sort(),['go','joined','one','three','two']);
+  // a loose list with everything its items lead to, now or later
+  const loose={loose:'t1',f:'l',i:0};linkLists(top,0,[loose],{deep:[loose]});assert.deepEqual(show(),['loose']);
+  setAt({loose:'t1',path:[['l',0,0]]},{t:'loose',l:[{s:L('under')}]});assert.deepEqual(show(),['loose','under']);assert.deepEqual(clone(normalise(S)),clone(S))});
+ await sync(io,A);await sync(io,B);on(B,()=>{assert.deepEqual(show(),['loose','under']);assert.deepEqual(g(),A.s.charts.life.cells.g.l[0])});
+ on(A,()=>linkLists(top,0,[],{always:['*l','=to read'],except:[{c:'life',k:'p1',f:'l',i:1}]}));await sync(io,A);await sync(io,B);on(B,()=>{assert.deepEqual(g(),A.s.charts.life.cells.g.l[0]);assert.deepEqual(show(),['three','one','joined'])});
+});
+test('items move, swap and are added across lists',()=>{
+ setS(example());const L=(...t)=>t.map(t=>({t})),A={c:'life',k:'a21',f:'l',i:0},B={c:'life',k:'a22',f:'w',i:0},at=(p,n,...m)=>{const{f,i,...q}=p;return{...q,path:[[f,i,n],...m]}},say=p=>getAt(p)[p.f][p.i].s.map(i=>i.t+(i.h?'*':'')).join();
+ put('life','a21',{t:'A',l:[{s:L('a','b','c')}]});put('life','a22',{t:'B',w:[{s:[{t:'1',h:1},{t:'2'}]}]});
+ assert.equal(moveInto(at(A,0),A,3).row,2);assert.equal(say(A),'b,c,a');moveInto(at(A,2),A,0);assert.equal(say(A),'a,b,c');
+ moveInto(at(A,1),B,1);assert.equal(say(A),'a,c');assert.equal(say(B),'1*,b,2');moveInto(at(B,0),A);assert.equal(say(A),'a,c,1');
+ put('life','a22',{t:'B',w:[{s:[{t:'1',h:1},{t:'2'}]}]});swapItems(at(A,0),at(B,0));assert.equal(say(A),'1,c,1');assert.equal(say(B),'a*,2');swapItems(at(B,0),at(B,1));assert.equal(say(B),'2,a*');
+ setAt(at(A,0),{t:'x',l:[{s:L('y')}]});assert.equal(swapItems(at(A,0),at(A,0,['l',0,0])),null);
+ assert(addTo(A,['new',' ','two']));assert.equal(say(A),'x,c,1,new,two');assert.deepEqual(clone(normalise(S)),clone(S));
 });
 test('random edits on three devices always converge',async()=>{
  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
@@ -278,7 +300,7 @@ test('random edits on three devices always converge',async()=>{
    switch(rnd(16)){
     case 15:{ // one list shows another, or stops
      const all=[],look=(v,p)=>v.l?.forEach((g,i)=>all.push({...p,f:'l',i}));eachPlace((v,p)=>{look(v,p);eachItem(v,(x,path)=>look(x,{...p,path}))});if(all.length<2)break;
-     const a=all[rnd(all.length)],b=all[rnd(all.length)];linkLists(a,a.i,a===b?[]:[b]);setS(normalise(S));break}
+     const a=all[rnd(all.length)],b=all[rnd(all.length)];const c=all[rnd(all.length)];linkLists(a,a.i,a===b?[]:[b],{always:[[],['*l'],['=a','*w']][rnd(3)],deep:rnd(3)?[]:[b],except:rnd(3)?[]:[c]});setS(normalise(S));break}
     case 9:if(rnd(2)&&S.projects.length)S.projects.splice(rnd(S.projects.length),1);else S.projects.push({id:'p'+d.rec.root+ ++n,name:['Home','Work'][rnd(2)],color:'#445566'});setS(normalise(S));break;
     case 10:{const pj=S.projects[rnd(S.projects.length||1)]?.id,x=S.inbox[rnd(S.inbox.length||1)];if(rnd(2)&&x){if(pj)x.p=pj;x.l=[...(x.l||[]),{t:['','Read'][rnd(2)],s:[{t:'l'+rnd(4)}]}]}else for(const y of Object.values(S.charts))if(!y.parent&&pj)y.p=pj;setS(normalise(S));break}
     case 11:if(S.inbox.length){const x=S.inbox[rnd(S.inbox.length)];if(rnd(2))x.t='re '+rnd(5);else S.inbox=S.inbox.filter(y=>y!==x)}break;
