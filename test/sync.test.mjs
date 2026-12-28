@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyPaths} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyPaths,feelingsWithin} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -80,6 +80,18 @@ test('several paths: each device can work on its own',async()=>{
  assert.deepEqual(Object.fromEntries(w.map(p=>[p.t,p.s.map(s=>s.t).join()])),{Egyptian:'a0,a,b,b2',Levantine:'c,d',Iraqi:'q',Moroccan:''});
  assert.equal(w.find(p=>p.t==='Egyptian').f,2);
  assert.match([...io.fs.values()].map(f=>f.text).join(),/\+ Path: Egyptian \{feeling: reaching\}\n    1\. a0/);
+});
+test('a feeling is seen from every level above it',()=>{
+ setS(example());let c='life',k='a51';const seen=[];
+ for(const[i,link]of['goal','block','none','goal'].entries()){const x=make({c,k},k[0]==='a'&&link==='block'?'goal':link);seen.push([c,k]);c=x.id;k=i%2?'a23':'p4'}
+ put(c,k,{t:'Deep',s:4});put(c,'p7',{t:'Arabic',w:[{t:'Sudanese',f:2,s:[]}]});
+ const at=(c,k)=>[...feelingsWithin()(c,k).values()].map(f=>f.n+f.t).sort();
+ for(const[a,b]of seen)assert.deepEqual(at(a,b),['2Sudanese','4Deep'],a+b);
+ assert.deepEqual(at('life','p5'),['2Sudanese','4Deep']);assert.deepEqual(at('life','p1'),[]);assert.deepEqual(at(c,'p7'),[]);
+ put('health','a12',{t:'x',s:5});assert.deepEqual(at('life','a01'),['5x']);assert.deepEqual(at('health','p1'),['5x']);assert.deepEqual(at('life','p0'),['5x']); // through a shared 3x3
+ // the same answer, however big things get, and quickly
+ for(let i=0;i<150;i++){const ids=Object.keys(S.charts);make({c:ids[i%ids.length],k:'a'+(i%8)+(i%7)},'goal')}
+ const t=performance.now(),f=feelingsWithin();for(let p=0;p<81;p++)if(p!==40)f('life',keyAt(p));assert(performance.now()-t<150,'slow');
 });
 test('the older progress marks become feelings',()=>{
  const c=Object.values(load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n## Piano {stage: just an idea}\n- a {Stage: Part of my life}\n- b {feeling: reaching}\n- c {feeling: Needs care}\n- d {feeling: curious}\n- e {feeling: resting}'}]).charts)[0].cells;

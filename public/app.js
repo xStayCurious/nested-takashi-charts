@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -76,12 +76,17 @@ const FEEL=['',svg('<circle cx="12" cy="12" r="6.5" stroke-width="2.8"/>'),svg('
  svg('<path d="M12 19.5L5 12.6a4.3 4.3 0 0 1 6.1-6.1l.9.9.9-.9a4.3 4.3 0 0 1 6.1 6.1z" stroke-width="2.5"/>'),
  svg('<path d="M8 8.7a4 4 0 1 1 5.8 3.6c-1.2.6-1.8 1.3-1.8 2.7M12 19.4v.1" stroke-width="2.8"/>'),
  svg('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor"/>')];
-const feelMark=n=>n?`<em class="feel" title="${FEELINGS[n]}">${FEEL[n]}</em>`:'';
+/* What is felt further in. Only feelings that ask for something show on the square; At home and Resting stay quiet. */
+const ASKS=[4,1,2,5];
+let within=feelingsWithin();
+const asksIn=(c,k)=>{if(k==='g')return[];const f=[...within(c,k).values()];return ASKS.filter(n=>f.some(x=>x.n===n))};
+const withinMark=a=>a.length?`<span class="within" title="Inside: ${a.map(n=>FEELINGS[n]).join(', ')}">${a.map(n=>n===4?FEEL[4].replace('class="ic','class="love ic'):FEEL[n]).join('')}</span>`:'';
+const feelMark=(n,a=[])=>n||a.length?`<em class="feel">${n?`<span title="${FEELINGS[n]}">${FEEL[n]}</span>`:''}${withinMark(a)}</em>`:'';
 const feelRow=(act,on,what)=>`<div class="feels" role="group" aria-label="How you feel about ${esc(what)}">${ORDER.map(n=>`<button data-do="${act}" data-v="${n}" aria-pressed="${on===n}">${FEEL[n]}${FEELINGS[n]}</button>`).join('')}</div>`;
 function square(pos){
- const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length;
+ const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length,asks=asksIn(c,k);
  const cls=['sq',k[0],(v.t||'').length>24&&'long',!v.t&&'empty',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',v.s&&'f'+v.s,pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
- return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(v.s?', '+FEELINGS[v.s]:'')+(n?', has its own chart':'')+(v.l?', list of '+v.l.length:'')+(v.w?', '+count(v.w.length,'path'):''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${feelMark(v.s)}${kinds(v)}</div>`;
+ return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(v.s?', '+FEELINGS[v.s]:'')+(asks.length?', inside: '+asks.map(n=>FEELINGS[n]).join(', '):'')+(n?', has its own chart':'')+(v.l?', list of '+v.l.length:'')+(v.w?', '+count(v.w.length,'path'):''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${feelMark(v.s,asks)}${kinds(v)}</div>`;
 }
 const KIND={l:'List',w:'Path'},count=(n,w)=>n+' '+w+(n===1?'':'s'),hereIn=w=>w?.findIndex(i=>i.h)??-1;
 /* Small marks on a square: how long its list is, and how far along its path. */
@@ -107,7 +112,7 @@ function drawChart(){
   const near=d=>{const i=(ringOf(b)+d+8)%8,n=text(c,'p'+i)||term('p')+' '+(i+1);return`<button data-do="block" data-v="${RING[i]}" aria-label="${d<0?'Previous':'Next'}: ${esc(n)}">${d<0?'←':'→'}</button>`};
   h+=`<div class="focus"><div class="wrap one">${block(b)}</div>${b===4?'':`<div class="step">${near(-1)}<button data-do="block" data-v="4">Back to ${esc(nameOf(c))}</button>${near(1)}</div>`}</div>`}
  else if(ui.view==='read')h+=drawRead(c);
- else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${['l','w'].map(f=>v[f]?`<span class="ok" title="${KIND[f]}">${ICONS[f]}</span>`:'').join('')}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
+ else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${withinMark(asksIn(c,k))}${['l','w'].map(f=>v[f]?`<span class="ok" title="${KIND[f]}">${ICONS[f]}</span>`:'').join('')}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
   h+=`<div class="out">${EIGHT.map(i=>`<section>${li('p'+i,'hd')}${EIGHT.map(j=>li('a'+i+j)).join('')}</section>`).join('')}<button data-do="copyout">Copy outline</button></div>`}
  return h;
 }
@@ -138,12 +143,13 @@ function matches(test){
 function drawList(){
  const q=query.trim().toLowerCase(),hz=S.horizons.find(h=>h.id===ui.hz);
  const r=ui.page==='search'?(q?matches(v=>[v,...v.l||[],...(v.w||[]).flatMap(p=>[p,...p.s])].some(i=>((i.t||'')+' '+(i.n||'')).toLowerCase().includes(q))):[]):matches(v=>v.h===ui.hz);
- return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c))}</small></button>`).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
+ return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(whereIs(c,k))}</small></button>`).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
 }
+const whereIs=(c,k)=>k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c);
 /* Everything with a pull to it, from every chart. Somewhere to reflect, so nothing here can be ticked off. */
 function felt(n){return matches(v=>v.s===n||(v.w||[]).some(p=>p.f===n)).flatMap(([c,k,v])=>[...(v.s===n?[[c,k,v.t]]:[]),...(v.w||[]).flatMap((p,i)=>p.f===n?[[c,k,p.t||'Path '+(i+1),i,v.t]]:[])])}
 function drawCalling(){
- const part=(n,say,none)=>{const r=felt(n);return`<section class="felt"><h2>${FEEL[n]}${FEELINGS[n]}</h2><p class="mute">${r.length?say:none}</p>${r.map(([c,k,t,i,of])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}" ${i===undefined?'':`data-n="${i}"`}><span class="dot"></span><span>${esc(t||'(no title)')}</span><small>${esc(i===undefined?k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c):'Path in '+(of||'a square'))}</small></button>`).join('')}</section>`};
+ const part=(n,say,none)=>{const r=felt(n);return`<section class="felt"><h2>${FEEL[n]}${FEELINGS[n]}</h2><p class="mute">${r.length?say:none}</p>${r.map(([c,k,t,i,of])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}" ${i===undefined?'':`data-n="${i}"`}><span class="dot"></span><span>${esc(t||'(no title)')}</span><small>${esc(i===undefined?whereIs(c,k):'Path in '+(of||'a square'))}</small></button>`).join('')}</section>`};
  return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}${felt(5).length?part(5,'Things you keep wondering about.'):''}${felt(4).length?part(4,'Things that matter and could be better than they are.'):''}</div>`}
 /* ---------- Lists and paths ---------- */
 let draft='',openNotes=new Set();
@@ -185,6 +191,7 @@ function growChart(list){
  const c=ui.chart,k=keyAt(sel);mark();const x=makeOwn(c,k);list.slice(0,8).forEach((i,n)=>put(x.id,'p'+n,{t:i.t,n:i.n}));
  save();go(x.id);toast('New chart made. The list is still in its square.',true)}
 function drawMain(){
+ within=feelingsWithin();
  const m=$('#main'),keep=m.contains(document.activeElement)&&document.activeElement.classList.contains('sq');
  m.innerHTML=(saveOk?'':'<p class="link">This browser is blocking storage, so changes will be lost when you close the page. Download them from Files and backup to keep them.</p>')+
   (ui.page==='chart'?drawChart():ui.page==='items'?drawItems():ui.page==='calling'?drawCalling():ui.page==='inbox'?drawThoughts():drawList());
@@ -215,13 +222,19 @@ function glance(f,all){
  if(f==='w'&&all.length>1)return`<div class="drill glance"><h2>${ICONS.w}Paths<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="w" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(p.t||'Path '+(i+1))}</b><small>${stageOf(p.s)}</small><span>${esc(p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet')}</span></button>`).join('')}</div></div>`;
  const w=f==='w',l=w?all[0].s:all,at=hereIn(l),from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
  return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${w?esc(pathName(all[0],0)):KIND[f]}${w&&all[0].f?FEEL[all[0].f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
+/* Where the feelings inside a square come from, each one a way straight to it. Closed until asked for. */
+let insideOpen=false;
+function insideList(c,k){
+ const all=k==='g'?[]:[...feelingsWithin()(c,k).values()],order=[...ASKS,3,6];if(!all.length)return'';
+ return`<details id="inside" ${insideOpen?'open':''}><summary>Felt inside<small>${order.map(n=>{const m=all.filter(f=>f.n===n).length;return m?`<span title="${FEELINGS[n]}">${FEEL[n]}${m}</span>`:''}).join('')}</small></summary>
+ ${order.flatMap(n=>all.filter(f=>f.n===n)).map(f=>`<button class="li" style="${paint(f.c,f.k)}" data-do="jump" data-id="${f.c}" data-k="${f.k}" ${f.i===undefined?'':`data-n="${f.i}"`}><span class="ok" title="${FEELINGS[f.n]}">${FEEL[f.n]}</span><span>${esc(f.t||'(no title)')}</span><small>${esc(f.i===undefined?whereIs(f.c,f.k):'Path in '+(f.of||'a square'))}</small></button>`).join('')}</details>`}
 function drawPanel(){
  const p=$('#panel');
  p.hidden=ui.page!=='chart'||ui.view==='read';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
  if(p.hidden)return;
  const c=ui.chart,k=keyAt(sel),v=cell(c,k),list=chartsAt(c,k),x=S.charts[c];
  const chartFirst=k==='g'||list.length>0||!v.l&&!v.w; // the way into a chart steps back when there is only a list or path
- if(shown!==c+k){shown=c+k;more=false}
+ if(shown!==c+k){shown=c+k;more=insideOpen=false}
  const has=[v.n&&'notes',S.horizons.find(h=>h.id===v.h)?.name].filter(Boolean).join(', ');
  const where=k==='g'?'Centre of this chart':k[0]==='p'?`${term(k)} ${+k[1]+1} of 8`:`${term(k)} in ${text(c,'p'+k[1])||term('p')+' '+(+k[1]+1)}`;
  let d='';
@@ -236,7 +249,7 @@ function drawPanel(){
  const area=k[0]==='a'&&text(c,'p'+k[1]).trim(),areaBtn=area?`<div class="btns" style="justify-content:flex-start"><button data-do="zoom">Open the “${esc(area.length>26?area.slice(0,25)+'…':area)}” chart</button></div>`:'';
  const free=!v.t&&S.inbox.length?`<label>Place a loose thought here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t)}</option>`).join('')}</select></label>`:'';
  p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
- <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this square')}${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
+ <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this square')}${insideList(c,k)}${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
  <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary><div class="btns" style="justify-content:flex-start">${v.l?'':`<button data-do="items" data-v="l" class="add">${ICONS.l}Add a list</button>`}<button data-do="items" data-v="w" ${v.w?'data-n="new"':''} class="add">${ICONS.w}${v.w?'Add another path':'Add a path'}</button></div>${chartFirst?'':d}${areaBtn}${free}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
@@ -517,7 +530,7 @@ document.addEventListener('click',e=>{
  if(twice){const o=chartsAt(ui.chart,keyAt(pos));const v=cell(ui.chart,keyAt(pos));return void(o.length?go(o[0].id):v.l||v.w?(sel=pos,openItems(v.l?'l':'w')):writeHere())}
  select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
 });
-document.addEventListener('toggle',e=>{if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
+document.addEventListener('toggle',e=>{if(e.target.id==='inside')insideOpen=e.target.open;if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
 document.addEventListener('submit',e=>{if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim();if(!t)return;mark();S.inbox.unshift({id:uid(),t});save();render();$('#newthought').focus()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(t.id==='title')edit({t:t.value},'t');
