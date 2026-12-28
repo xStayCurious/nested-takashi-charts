@@ -86,7 +86,7 @@ const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).j
 function drawChart(){
  const c=ui.chart,x=S.charts[c],trail=[];
  for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
- let h=`<div class="top"><button id="menu" data-do="nav">Charts</button>${me()}<nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
+ let h=`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button><nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
  <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
  <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}
  <button id="words" role="switch" aria-checked="${!ui.words}" data-do="words" aria-label="Show icons instead of words" title="Words or icons"><span>abc</span><u></u>${ICONS.full}</button></div>`;
@@ -115,7 +115,7 @@ function drawRead(c){
   return p.t||p.n||p.l||p.w||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${rows(p)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
  return`<article class="read">${say(cell(c,'g').n)}${rows(cell(c,'g'))}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
 }
-const bar=t=>`<div class="top"><button id="menu" data-do="nav">Charts</button>${me()}<span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
+const bar=t=>`<div class="top">${me()}<button id="menu" data-do="nav">Charts</button><span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
 function drawThoughts(){
  return bar('Loose thoughts')+`<div class="out"><p class="mute">Catch ideas before you know where they belong. Select an empty square in any chart to place one there.</p>
  <form id="addthought" class="thought"><input id="newthought" aria-label="New thought" placeholder="What’s on your mind?" maxlength="400"><button class="main">Add</button></form>
