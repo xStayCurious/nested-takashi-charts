@@ -69,7 +69,7 @@ const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).j
 function drawChart(){
  const c=ui.chart,x=S.charts[c],trail=[];
  for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
- let h=`<div class="top"><button id="menu" data-do="nav">Charts</button><nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
+ let h=`<div class="top"><button id="menu" data-do="nav">Charts</button>${me()}<nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
  <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
  <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}</div>`;
  if(x.parent){
@@ -98,7 +98,7 @@ function drawRead(c){
   return p.t||p.n||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
  return`<article class="read">${say(cell(c,'g').n)}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
 }
-const bar=t=>`<div class="top"><button id="menu" data-do="nav">Charts</button><span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
+const bar=t=>`<div class="top"><button id="menu" data-do="nav">Charts</button>${me()}<span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
 function drawThoughts(){
  return bar('Loose thoughts')+`<div class="out"><p class="mute">Catch ideas before you know where they belong. Select an empty square in any chart to place one there.</p>
  <form id="addthought" class="thought"><input id="newthought" aria-label="New thought" placeholder="What’s on your mind?" maxlength="400"><button class="main">Add</button></form>
@@ -235,7 +235,9 @@ const DO={
  copyout(){copy(outline(ui.chart),'Outline copied.')},
  tdel(b){mark();S.inbox=S.inbox.filter(t=>t.id!==b.dataset.id);save();render();toast('Thought removed.',true)},
  t2chart(b){mark();const t=S.inbox.find(t=>t.id===b.dataset.id),x=make(null,'none');x.cells.g={t:t.t};S.inbox=S.inbox.filter(y=>y!==t);save();go(x.id)},
- settings(){settings()},files(){filesDlg()},saving(){savingDlg()},
+ settings(){settings()},files(){filesDlg()},saving(){savingDlg();if(link.on&&link.kind==='drive'&&status==='ok')findHome().catch(()=>{})},
+ async pickplace(){await sync();drive.signIn(link.account,true).catch(trouble)},
+ backhome(){return settleIn('root')},
  install(){install()},
  closedlg(){$('#dlg').close()},
  flag(b){mark();S.prefs[b.dataset.k]=!S.prefs[b.dataset.k];save();render();settings()},
@@ -300,6 +302,11 @@ const readLink=()=>{try{const l=JSON.parse(store.load(LINK));if(l&&typeof l.file
 const saveLink=()=>{try{store.save(LINK,JSON.stringify(link))}catch{}};
 const place=()=>link.kind==='folder'?`the folder “${folder.label()||link.label||'charts'}”`:'Google Drive';
 const said=()=>({off:'Saved in this browser',ok:'Saved to '+place(),busy:'Saving…',offline:'Offline. Will save later',ask:'Reconnect to '+place(),error:'Not saved to '+place()})[status];
+const G='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.77 24c0-1.59.27-3.14.76-4.59l-7.98-6.19A23.99 23.99 0 0 0 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const me=()=>{const on=link.on&&link.kind==='drive';
+ return on?`<button id="me" data-do="saving" title="${esc(link.account)}" aria-label="Signed in as ${esc(link.account)}. Account and saving"><b>${esc((link.name||link.account)[0].toUpperCase())}</b>${link.photo?`<img src="${esc(link.photo)}" alt="" referrerpolicy="no-referrer">`:''}</button>`
+  :`<button id="me" data-do="${link.on?'saving':'connect'}" data-v="drive" title="Sign in with Google" aria-label="Sign in with Google">${G}</button>`};
+document.addEventListener('error',e=>{if(e.target.matches?.('#me img'))e.target.remove()},true); // offline: the initial shows instead
 const chip=()=>status==='ask'?'<button class="main" data-do="reconnect">Reconnect</button>':status==='error'?'<button data-do="saving">Not saved</button>':'';
 function showStatus(){const e=$('#saved');if(e){e.textContent=said();e.dataset.s=status}}
 function setStatus(s,msg=''){const was=status;status=s;problem=msg;showStatus();if((was==='ask'||was==='error'||s==='ask'||s==='error')&&was!==s)refresh();if($('#dlg').open&&$('#where'))savingDlg()}
@@ -315,7 +322,7 @@ async function sync(){
   setStatus('busy');
   const go=async()=>{
    readLink();if(!link.on)return;
-   if(link.kind==='drive')await drive.use(link.account);
+   if(link.kind==='drive'){await drive.use(link.account);const p=drive.person();if(p&&(p.photo!==link.photo||p.name!==link.name)){link.photo=p.photo;link.name=p.name;saveLink();refresh()}}
    await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){past=[];future=[];$('#toast').hidden=true;refresh()}}});
   };
   await(navigator.locks?navigator.locks.request('harada',go):go()); // one tab at a time
@@ -348,21 +355,29 @@ async function connected(kind){
  if(status==='ok')toast('Connected. Your charts now save to '+place()+'.');
 }
 /* Back from Google's sign-in page. */
-async function arrived(result){
+async function arrived(result,into){
  history.replaceState(null,'',location.pathname);
- try{await drive.prepare();if(result!=='ok')throw Error(drive.PROBLEMS[result]||drive.PROBLEMS.failed);await connected('drive')}catch(e){setStatus(link.on?'ask':'off');trouble(e)}
+ if(result==='unpicked'){sync();return toast('No folder was chosen, so nothing moved.')}
+ try{await drive.prepare();if(result!=='ok')throw Error(drive.PROBLEMS[result]||drive.PROBLEMS.failed);await connected('drive')}catch(e){setStatus(link.on?'ask':'off');return trouble(e)}
+ if(into&&link.on)await settleIn(into)
 }
+async function settleIn(id){
+ try{await drive.moveTo(id);await findHome();toast(link.home?`Your charts now save in “${link.home}”.`:'Your charts now save in My Drive.')}
+ catch(e){trouble(e.status?Error('Google would not move the folder. You can drag the Netacha folder anywhere in Google Drive yourself, and the app will still find it.'):e)}
+}
+async function findHome(){const h=await drive.home();if(h!==link.home){link.home=h;saveLink();if($('#dlg').open&&$('#where'))savingDlg()}}
 function savingDlg(){
  if(!drive.mode)drive.prepare().then(()=>{if(drive.mode&&$('#dlg').open&&$('#where'))savingDlg()},()=>{});
  const on=link.on,when=link.last?new Date(link.last).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
  const url=on&&link.kind==='drive'&&drive.folderLink();
  openDlg(`<form data-stay id="where"><h2>Where your charts are saved</h2>
- ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Netacha” folder of <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
+ ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Netacha” folder${link.home?` inside “${esc(link.home)}”`:''} in <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
   <p class="mute">${esc(said())}${when?'. Last saved '+esc(when):''}</p>`
  :'<p>Only in this browser for now. Connect a place below and every chart is also kept there as a readable Markdown file.</p>'}
  ${problem?`<p role="alert"><b>${esc(problem)}</b></p>`:''}
- ${on?`<div class="btns" style="justify-content:flex-start">${status==='ask'?'<button type="button" class="main" data-do="reconnect">Reconnect</button>':'<button type="button" class="main" data-do="syncnow">Save now</button>'}${url?`<a class="btn" href="${url}" target="_blank" rel="noopener">Open the folder</a>`:''}<button type="button" data-do="disconnect">Disconnect</button></div>`
- :`<div><h3>Google Drive</h3><p>Use the same charts on your phone and computer. The app can only see files it created, not the rest of your Drive.</p><p style="margin-top:8px"><button type="button" class="main" data-do="connect" data-v="drive" ${drive.mode?'':'disabled'}>Connect Google Drive</button></p>${drive.mode?'':'<p class="mute">Not available right now. If this is your site, see docs/setup.md to turn it on.</p>'}</div>
+ ${on?`<div class="btns" style="justify-content:flex-start">${status==='ask'?'<button type="button" class="main" data-do="reconnect">Reconnect</button>':'<button type="button" class="main" data-do="syncnow">Save now</button>'}${url?`<a class="btn" href="${url}" target="_blank" rel="noopener">Open the folder</a>`:''}<button type="button" data-do="disconnect">${link.kind==='drive'?'Sign out':'Disconnect'}</button></div>
+ ${link.kind==='drive'&&status!=='ask'?`<div><h3>Where in your Drive</h3><p>${drive.mode==='server'?'Choose a folder on Google’s page, and your Netacha folder moves inside it. All your devices follow.':'Drag the Netacha folder anywhere in Google Drive. The app will still find it.'}</p>${drive.mode==='server'?`<div class="btns" style="justify-content:flex-start;margin-top:8px"><button type="button" data-do="pickplace">Choose a folder</button>${link.home?'<button type="button" data-do="backhome">Move to My Drive</button>':''}</div>`:''}</div>`:''}`
+ :`<div><h3>Google Drive</h3><p>Use the same charts on your phone and computer. The app can only see files it created and a folder you choose, not the rest of your Drive.</p><p style="margin-top:8px"><button type="button" class="main" data-do="connect" data-v="drive" ${drive.mode?'':'disabled'}>Connect Google Drive</button></p>${drive.mode?'':'<p class="mute">Not available right now. If this is your site, see docs/setup.md to turn it on.</p>'}</div>
   ${folder.available?'<div><h3>A folder on this computer</h3><p>Works with Obsidian, Dropbox, Syncthing or anything else that uses files.</p><p style="margin-top:8px"><button type="button" data-do="connect" data-v="folder">Choose a folder</button></p></div>':''}`}
  <div class="btns" style="justify-content:space-between"><button type="button" class="bare" data-do="forgetall">Clear this browser</button><button type="button" data-do="closedlg">Done</button></div></form>`)}
 
@@ -463,9 +478,9 @@ readLink();if(link.on)status='busy';
 render();
 if(notice)toast(notice);
 addEventListener('compositionstart',()=>composing=true);addEventListener('compositionend',()=>composing=false);
-const from=new URLSearchParams(location.search).get('google');
+const query0=new URLSearchParams(location.search),from=query0.get('google');
 if(link.kind==='folder')await folder.restore();
-if(from)arrived(from);else sync();
+if(from)arrived(from,query0.get('folder'));else sync();
 document.addEventListener('visibilitychange',()=>sync());
 addEventListener('online',()=>sync());
 setInterval(()=>{if(!document.hidden&&status!=='ask')sync()},60000);

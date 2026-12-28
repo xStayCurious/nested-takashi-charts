@@ -38,16 +38,20 @@ async function handle(req,vars){
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'wrong origin'},403);
 
  if(route==='POST /api/google/start'){
-  const{hint}=await req.json().catch(()=>({})),state=random(),verifier=random();
+  const{hint,pick}=await req.json().catch(()=>({})),state=random(),verifier=random();
   const q=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:back,response_type:'code',scope:SCOPE,state,access_type:'offline',
    prompt:typeof hint==='string'&&hint?'consent':'select_account consent',code_challenge_method:'S256',code_challenge:b64(await crypto.subtle.digest('SHA-256',enc.encode(verifier)))});
   if(typeof hint==='string'&&hint)q.set('login_hint',hint.slice(0,320));
-  return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+q},200,[cookie(LOGIN,await seal(env,LOGIN,{state,verifier,until:Date.now()+600000}),600,'Lax')]);
+  // Google's own page lets the person browse their Drive; only what they choose is shared with the app.
+  if(pick){q.set('prompt','consent');q.set('trigger_onepick','true');q.set('allow_folder_selection','true')}
+  return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+q},200,[cookie(LOGIN,await seal(env,LOGIN,{state,verifier,pick:!!pick,until:Date.now()+600000}),600,'Lax')]);
  }
  if(route==='GET /api/google/callback'){
   const done=(r,set=[])=>{const h=new Headers({...SAFE,Location:'/?google='+r});for(const c of[cookie(LOGIN,'',0,'Lax'),...set])h.append('Set-Cookie',c);return new Response(null,{status:302,headers:h})};
   const login=await open(env,LOGIN,req),q=url.searchParams;
   if(!login||login.until<Date.now()||!q.get('state')||q.get('state')!==login.state)return done('expired');
+  const picked=login.pick&&(q.get('picked_file_ids')||'').split(/[, ]/)[0];
+  if(login.pick&&(q.get('error')||!/^[\w-]{5,200}$/.test(picked)))return done('unpicked');
   if(q.get('error')||!q.get('code'))return done(q.get('error')==='access_denied'?'denied':'failed');
   const r=await google(env,{grant_type:'authorization_code',code:q.get('code'),redirect_uri:back,code_verifier:login.verifier}).catch(()=>null);
   if(!r)return done('unreachable');
@@ -55,7 +59,7 @@ async function handle(req,vars){
   const t=await r.json();
   if(!(t.scope||'').split(' ').includes(SCOPE))return done('scope');
   if(!t.refresh_token)return done('nokey');
-  return done('ok',[cookie(SESSION,await seal(env,SESSION,{key:t.refresh_token}),MONTHS6,'Strict')]);
+  return done('ok'+(picked?'&folder='+picked:''),[cookie(SESSION,await seal(env,SESSION,{key:t.refresh_token}),MONTHS6,'Strict')]);
  }
  if(route==='POST /api/google/token'){
   const s=await open(env,SESSION,req);if(!s)return json({error:'signin'},401);
