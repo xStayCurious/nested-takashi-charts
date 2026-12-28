@@ -1,12 +1,13 @@
 // Two-way sync between the app and a folder of Markdown files.
 // Each file is compared with the copy both sides last agreed on (the base), so edits made
 // on two devices are merged square by square. When both changed one square, both texts are kept.
-import {S,setS,defaults,normalise,cell,put,uid,isExample,EIGHT,tidy} from './model.js';
+import {S,setS,defaults,normalise,cell,put,uid,isExample,EIGHT,tidy,tidyPaths} from './model.js';
 import {toFiles,parseFile,mirrored,horizonToken,hash,SETTINGS,THOUGHTS} from './markdown.js';
 
 const KEYS=['g',...EIGHT.map(i=>'p'+i),...EIGHT.flatMap(i=>EIGHT.map(j=>'a'+i+j))];
 const flat=(l,path)=>l?JSON.stringify(tidy(l,path).map(i=>[i.t||'',(i.n||'').trim(),i.h||0])):'[]';
-const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0,flat(v.l),flat(v.w,true)]:['','','','',0,'[]','[]'];
+const flatPaths=w=>w?JSON.stringify(tidyPaths(w).map(p=>[p.t||'',flat(p.s,true)])):'[]';
+const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0,flat(v.l),flatPaths(v.w)]:['','','','',0,'[]','[]'];
 const eq=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 const three=(l,r,b)=>l===r||r===b?l:l===b?r:undefined;
 
@@ -25,6 +26,14 @@ function mergeList(l,r,b,path){
  const h=three(here(L),here(R),here(B))??here(L);
  return out.map(([k,i])=>{const o={};if(i.t)o.t=i.t;if(i.n)o.n=i.n;if(path&&k===h)o.h=1;return o});
 }
+/* Paths are matched by name, then merged stage by stage. */
+function mergePaths(l,r,b){
+ const keyed=x=>{const n={},m=new Map();for(const p of tidyPaths(x)){const t=p.t||'';n[t]=(n[t]||0)+1;m.set(n[t]+' '+t,p)}return m};
+ const[L,R,B]=[l,r,b].map(keyed),out=[],same=(p,q)=>flat(p.s,true)===flat(q.s,true);
+ for(const[k,p]of R){const q=L.get(k),o=B.get(k);if(!q&&o&&same(p,o))continue;out.push(q?{...p,s:mergeList(q.s,p.s,o?.s,true)}:p)}
+ for(const[k,p]of L){const o=B.get(k);if(!R.has(k)&&!(o&&same(p,o)))out.push(p)}
+ return out;
+}
 function mergeCell(l,r,b){
  if(eq(l,r)||eq(r,b))return l;
  if(eq(l,b))return r;
@@ -35,7 +44,7 @@ function mergeCell(l,r,b){
  if(extra&&!n.includes(extra))n=(n?n+'\n\n':'')+extra;
  const h=three(L[2],R[2],B[2])??L[2],c=three(L[3],R[3],B[3])??L[3],s=three(L[4],R[4],B[4])??L[4];
  if(t)o.t=t;if(n)o.n=n;if(h)o.h=h;if(c)o.c=c;if(s)o.s=s;
- for(const[f,i]of[['l',5],['w',6]]){const x=three(L[i],R[i],B[i]),v=x===undefined?mergeList(l?.[f],r?.[f],b?.[f],f==='w'):x===L[i]?l?.[f]:r?.[f];if(v?.length)o[f]=v}
+ for(const[f,i]of[['l',5],['w',6]]){const x=three(L[i],R[i],B[i]),v=x===undefined?(f==='w'?mergePaths:mergeList)(l?.[f],r?.[f],b?.[f]):x===L[i]?l?.[f]:r?.[f];if(v?.length)o[f]=v}
  return o;
 }
 const meta=p=>JSON.stringify([p.parentId||'',p.k||'',p.link]);
