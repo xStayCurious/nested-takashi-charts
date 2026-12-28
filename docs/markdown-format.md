@@ -56,6 +56,8 @@ A list can show the items of others. A list that is shown somewhere has an id, a
   - Dune
 ```
 
+It can also name what it always shows, from inside the place it is in: `{always: lists}`, `{always: paths}` or `{always named: To read}`. `{except: …}` leaves some out by id, and `{with sublists: …}` brings along the lists inside the items of the ones it names. Paths can do all of this too.
+
 The items are written only once, in the list they belong to. An id nobody has is shown as a list that is gone.
 
 ## Lists inside lists

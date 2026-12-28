@@ -40,8 +40,11 @@ export function fileNames(foreign=new Set()){
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
 const itemHorizon=i=>{const h=S.horizons.find(h=>h.id===i.z);return h?` {horizon: ${horizonToken(h)}}`:''};
 /* A square's links, lists and paths, and those of the items in them. The + keeps them apart from the squares, which use -. */
-const extras=(v,pad,names)=>[...(v.u||[]).map(u=>pad+'+ Link: '+u),...[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f,p]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f,p])].flatMap(([name,list,called,f,{id,r}])=>holds({t:called,s:list,id,r})?[pad+'+ '+name+(called||f||id||r?': '+(called?enc(called):''):'').trimEnd()+feeling(f)+(id?` {id: ${id}}`:'')+(r?` {shows: ${r.join(', ')}}`:''),...list.flatMap((i,n)=>[
+const extras=(v,pad,names)=>[...(v.u||[]).map(u=>pad+'+ Link: '+u),...[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f,p]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f,p])].flatMap(([name,list,called,f,p])=>holds(p)?[pad+'+ '+name+(called||f||shows(p)?': '+(called?enc(called):''):'').trimEnd()+feeling(f)+shows(p),...list.flatMap((i,n)=>[
  `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${itemHorizon(i)}${feeling(i.s)}${i.c?` {${i.c}}`:''}${i.h?' {here}':''}${i.x?` {chart: ${i.x}}${names[i.x]?` -> [[${names[i.x]}]]`:''}`:''}`,...notes(i.n,pad+'    '),...extras(i,pad+'    ',names)])]:[])];
+const RULES={'*l':'{always: lists}','*w':'{always: paths}'};
+/* How a list is known to others, and which others it shows. */
+const shows=p=>[p.id&&`{id: ${p.id}}`,p.r&&`{shows: ${p.r.join(', ')}}`,...(p.a||[]).map(r=>RULES[r]||`{always named: ${r.slice(1)}}`),p.d&&`{with sublists: ${p.d.join(', ')}}`,p.e&&`{except: ${p.e.join(', ')}}`].filter(Boolean).map(x=>' '+x).join('');
 const projectOf=x=>{const p=S.projects.find(p=>p.id===x.p);return p&&horizonToken(p,S.projects)};
 function chartText(id,names){
  const x=S.charts[id];
@@ -118,13 +121,14 @@ function row(raw,path){
 }
 /* Lists and paths under a line, with the notes and further lists of their items. st.on holds the ones being read, outermost first:
    a line belongs to the innermost one it is indented beyond. get() gives the square. Returns whether the line was one of them. */
+const SHOWN={shows:'r','with sublists':'d',except:'e'};
 function nested(l,st,get){let m;const on=st.on??=[],ind=/^\s*/.exec(l)[0].length;
  if(!l.trim())return false;
  while(on.length&&on.at(-1).in>=ind)on.pop();
  if((m=/^\s*\+ link:\s*(\S+)\s*$/i.exec(l))&&LINK.test(m[1])){const v=on.at(-1)?.list.at(-1)||get();(v.u??=[]).push(m[1]);return true}
  if(m=/^\s*\+ (?:(list)|path)(?::\s*(.*))?\s*$/i.exec(l)){const v=on.at(-1)?.list.at(-1)||get(),p={t:m[2]||'',s:[]};
-  for(let q;q=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(p.t);p.t=p.t.slice(0,q.index)){const g=q[1].trim(),id=/^id:\s*([a-z0-9]{1,40})$/i.exec(g),r=/^shows:\s*([a-z0-9, ]+)$/i.exec(g),f=feelingOf(g);
-   if(id&&!p.id)p.id=id[1];else if(r&&!p.r)p.r=r[1].split(/[, ]+/).filter(Boolean);else if(f&&!p.f)p.f=f;else break}
+  for(let q;q=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(p.t);p.t=p.t.slice(0,q.index)){const g=q[1].trim(),id=/^id:\s*([a-z0-9]{1,40})$/i.exec(g),r=/^(shows|with sublists|except):\s*([a-z0-9, ]+)$/i.exec(g),a=/^always(?:: (lists|paths)| named:\s*(.+))$/i.exec(g),f=feelingOf(g);
+   if(id&&!p.id)p.id=id[1];else if(r&&!p[SHOWN[r[1].toLowerCase()]])p[SHOWN[r[1].toLowerCase()]]=r[2].split(/[, ]+/).filter(Boolean);else if(a)(p.a??=[]).push(a[1]?a[1][0].toLowerCase()==='l'?'*l':'*w':'='+a[2]);else if(f&&!p.f)p.f=f;else break}
   p.t=dec(p.t);(m[1]?v.l??=[]:v.w??=[]).push(p);on.push({list:p.s,path:!m[1],in:ind});return true}
  const sub=on.at(-1);if(!sub)return false;
  if(m=/^\s+(?:[-*]|\d+[.)])\s+(.*)$/.exec(l)){sub.list.push(row(m[1],sub.path));return true}

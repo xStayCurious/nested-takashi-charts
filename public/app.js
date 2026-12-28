@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,nestIn,nestGroup,nestChart,holds,listPlaces,shownIn,sizeOf,beneath,readingOrder,linkLists,dropIds,eachGroup,toLoose,tidyLinks,filled} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,nestIn,nestGroup,nestChart,holds,listPlaces,shownIn,sizeOf,linkLists,nameLists,tidyShows,dropIds,isLinked,isInside,isWithin,samePlace,orderOf,ruleFor,fits,moveInto,swapItems,addTo,eachGroup,toLoose,tidyLinks,filled} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -129,7 +129,8 @@ function drawChart(){
 function drawRead(c){
  const say=n=>n?`<p class="n">${esc(n)}</p>`:'';
  const more=i=>`${i.s?` <small class="said">${FEEL[i.s]}${FEELINGS[i.s]}</small>`:''}${S.charts[i.x]?` <button class="open" data-do="go" data-id="${i.x}" aria-label="Open the chart for ${esc(i.t||'this item')}">Open chart</button>`:''}${say(i.n)}${rows(i)}`;
- const rows=v=>linkList(v)+(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${more(i)}</li>`).join('')}</ul>`:'')+shownIn(p,lists).filter(x=>x.g?.s.length).map(x=>`<small class="said from">${ICONS.link}${esc([getAt(x.to).t,x.g.t!==p.t&&x.g.t].filter(Boolean).join(' › ')||sourceName(x))}</small><ul class="rl">${x.g.s.map(i=>`<li>${esc(i.t||i.n||'')}</li>`).join('')}</ul>`).join('')).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${more(i)}</li>`).join('')}</ol>`:'')).join('');
+ const fromElsewhere=p=>shownIn(p,lists).filter(x=>x.g?.s.length).map(x=>{const w=x.to.f==='w',at=w?hereIn(x.g.s):-1;return`<small class="said from">${ICONS.link}${esc([getAt(x.to).t,x.g.t!==p.t&&x.g.t].filter(Boolean).join(' › ')||sourceName(x))}</small><${w?'ol class="rw"':'ul class="rl"'}>${x.g.s.map((i,n)=>`<li class="${n<at?'past':n===at?'here':''}">${esc(i.t||i.n||'')}${n===at?' <small>I’m here</small>':''}</li>`).join('')}</${w?'ol':'ul'}>`}).join('');
+ const rows=v=>linkList(v)+(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${more(i)}</li>`).join('')}</ul>`:'')+fromElsewhere(p)).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${more(i)}</li>`).join('')}</ol>`:'')+fromElsewhere(p)).join('');
  const tags=(v,k)=>{const h=S.horizons.find(h=>h.id===v.h),o=chartsAt(c,k).filter(x=>x.id!==c);
   return(h?` <small><span class="dot o" style="--c:${h.color}"></span> ${esc(h.name)}</small>`:'')+(v.s?` <small class="said">${FEEL[v.s]}${FEELINGS[v.s]}</small>`:'')+(o.length?` <button class="open" data-do="go" data-id="${o[0].id}" aria-label="Open the chart for ${esc(v.t||'this square')}">Open chart</button>`:'')};
  const parts=EIGHT.map(i=>{
@@ -335,7 +336,7 @@ function drawCalling(){
  return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}${felt(5).length?part(5,'Things you keep wondering about.'):''}${felt(4).length?part(4,'Things that matter and could be better than they are.'):''}</div>`}
 /* ---------- Lists and paths ---------- */
 let draft='';
-const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),HOP=svg('<path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>'),OPEN=svg('<path d="M9.5 5.5L16 12l-6.5 6.5"/>');
+const PLUS=svg('<path d="M12 6v12M6 12h12"/>'),GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),HOP=svg('<path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>'),OPEN=svg('<path d="M9.5 5.5L16 12l-6.5 6.5"/>');
 const waysNow=()=>cur()[ui.kind]||[];
 let way=0; // which of the square's lists or paths is open
 const rowsNow=()=>waysNow()[way=Math.max(0,Math.min(way,waysNow().length-1))]?.s||[];
@@ -345,58 +346,94 @@ function drawItems(){
  return topBack('closeitems',inner?v.t||'Back':nameOf(c))+climb()+`<div class="items ${w?'path':''}" style="${tint(v)}"><div class="head"><div><h1>${esc(v.t||(inner?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}${v[f]?.length>1?'s':''}</button>`).join('')}</div>`:''}</div>
  ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-drag="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${sizeOf(p,lists)}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
  <input id="wayname" maxlength="100" aria-label="Name of this ${kind}" placeholder="Name this ${kind}" value="${esc(ways[way].t||'')}">${w?feelRow('wayfeel',ways[way].f,'this path'):''}`:''}
- <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':ways[way]?.r?`${count(sizeOf(ways[way],lists),'item')}, ${sizeOf(ways[way],lists)-list.length} from linked lists`:list.length?count(list.length,'item'):'Anything that belongs here, as many as you like.'}</p>${shownBy(ways[way])}
+ <p class="mute">${w&&!isLinked(ways[way])?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':isLinked(ways[way])?`${count(sizeOf(ways[way],lists),word)}, ${sizeOf(ways[way],lists)-list.length} linked`:list.length?count(list.length,'item'):'Anything that belongs here, as many as you like.'}</p>${shownBy(ways[way])}
  <ol id="rows">${list.map((i,n)=>`<li data-n="${n}" class="${w&&n<here?'past':w&&n===here?'here':''}">
   ${w?`<button class="stop" data-do="here" data-v="${n}" aria-pressed="${n===here}" aria-label="I’m at ${esc(i.t||'this stage')}"></button>`:''}
   <div class="what"><textarea id="i${n}" data-item="t" rows="1" maxlength="400" aria-label="${KIND[ui.kind]} ${word} ${n+1}">${esc(i.t||'')}</textarea>${n===here&&w?'<small>I’m here</small>':''}
   ${i.n?`<textarea id="n${n}" data-item="n" rows="1" maxlength="20000" aria-label="Note for ${esc(i.t||word)}" placeholder="Add a note">${esc(i.n||'')}</textarea>`:''}${itemMarks(i,{...here0,path:[...here0.path,[ui.kind,way,n]]})}</div>
-  ${!w&&ways.length>1?`<button class="bare tool" data-do="itemmove" data-v="${n}" aria-label="Move ${esc(i.t||word)} to another list" title="Move to another list">${HOP}</button>`:''}
+  ${ways.length>1||isLinked(ways[way])?`<button class="bare tool" data-do="itemmove" data-v="${n}" aria-label="Move ${esc(i.t||word)} to another list" title="Move to another list">${HOP}</button>`:''}
   <button class="bare tool" data-do="itemdel" data-v="${n}" aria-label="Remove ${esc(i.t||word)}" title="Remove">${CROSS}</button>
   <button class="bare tool" data-do="itemopen" data-v="${n}" aria-label="Open ${esc(i.t||word)}" title="Open">${OPEN}</button>
   <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys. Right arrow puts it inside the one above" title="Drag to move, or onto another to put it inside">${GRIP}</button></li>`).join('')}</ol>
  <form id="additem" data-stay><input id="newitem" maxlength="400" enterkeyhint="done" aria-label="New ${word}" placeholder="${w?list.length?'Next stage':'Where it starts':'Add an item'}" value="${esc(draft)}"><button class="main">Add</button></form>
- ${linkedPart(ways[way])}${w?'':`<div class="btns linkbtn"><button data-do="linklists" class="add">${ICONS.link}${ways[way]?.r?'Change linked lists':'Link other lists'}</button></div>`}
+ ${linkedPart(ways[way])}<div class="btns linkbtn"><button data-do="linklists" class="add">${ICONS.link}${isLinked(ways[way])?'Change what’s linked':'Link lists and paths'}</button></div>
  ${ways.length?`<div class="btns"><button data-do="turn" class="add">${ICONS.turn}Turn into…</button><button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
 }
 /* A list can show the items of other lists. They stay where they are: a tap goes there, and a change there shows here. */
 const nameOfList=(to,g)=>g.t||getAt(to).t||wayName(g,to.i,to.f);
 const sourceName=x=>nameOfList(x.to,x.g);
 const whereList=to=>namesTo(to).filter((t,i,l)=>t&&t!==l[i-1]).join(' › ');
+/* A list as told apart from its namesakes: the thing it belongs to, then its own name. */
+const fullName=(to,g=getAt(to)[to.f][to.i])=>[getAt({...to,path:to.path||[]}).t,g.t].filter((t,i,l)=>t&&t!==l[i-1]).join(' › ')||wayName(g,to.i,to.f);
+const shownNow=()=>shownIn(waysNow()[way],lists);
+const rowAt=(to,n)=>{const{f,i,...p}=to;return{...p,path:[...p.path||[],[f,i,n]]}};
+const ownTo=()=>({...curPlace(),f:ui.kind,i:way});
+const ruleName=r=>{const g=lists.all.find(x=>fits(x,r))?.g;return short(g?.t||r.slice(1))};
+const sayRule=r=>r==='*l'?'every list':r==='*w'?'every path':'anything named '+ruleName(r);
+let addIn=''; // the linked list that is being added to
 function linkedPart(g){
- if(!g?.r)return'';const all=shownIn(g,lists);
- return all.map(x=>{const off=x.via?'':`<button class="bare tool" data-do="unlinklist" data-v="${x.id}" aria-label="Stop showing this list" title="Stop showing this list">${CROSS}</button>`;
+ if(!isLinked(g))return'';const all=shownNow(),here=short(cur().t||'this');
+ return(g.a?`<p class="mute always">${ICONS.link}Always includes ${g.a.map(r=>esc(sayRule(r))).join(' and ')} inside ${esc(here)}.</p>`:'')+all.map((x,n)=>{
+  const off=x.via?'':`<button class="bare tool" data-do="unlinklist" data-v="${n}" aria-label="Stop showing this here" title="Stop showing this here">${CROSS}</button>`;
   if(!x.to)return`<section class="linked"><div class="lh"><p class="mute">A list that was linked here is gone.</p>${off}</div></section>`;
-  const via=x.via&&all.find(y=>y.id===x.via);
-  return`<section class="linked" style="${paintOf(x.to)}"><div class="lh"><button data-do="jump" ${attrs(x.to)}>${ICONS.link}<span><b>${esc(sourceName(x))}</b><small>${esc(whereList(x.to))}${via?` · through ${esc(short(sourceName(via)))}`:''}</small></span></button>${off}</div>
-  ${x.g.s.map((i,n)=>`<button class="li" data-do="jump" ${attrs({...x.to,path:[...x.to.path||[],[x.to.f,x.to.i,n]],i:undefined})}><span>${esc(i.t||i.n||'(no title)')}</span>${i.s?`<span class="ok" title="${FEELINGS[i.s]}">${FEEL[i.s]}</span>`:''}${kinds(i)}</button>`).join('')||'<p class="mute">Nothing in it yet.</p>'}</section>`}).join('')}
+  const w=x.to.f==='w',at=w?hereIn(x.g.s):-1,name=fullName(x.to,x.g),key=JSON.stringify(x.to),up=whereList(x.to).split(' › ').slice(0,-1).join(' › ');
+  return`<section class="linked" style="${paintOf(x.to)}" ${attrs(x.to)}><div class="lh"><button data-do="jump" ${attrs(x.to)}>${ICONS[x.to.f]}<span><b>${esc(name)}</b><small>${esc([up,x.via&&'through '+short(fullName(x.via.to,x.via.g))].filter(Boolean).join(' · '))}</small></span></button>
+   <button class="bare tool plus" data-do="addhere" data-v="${n}" aria-expanded="${addIn===key}" aria-label="Add to ${esc(name)}" title="Add to ${esc(name)}">${PLUS}</button>${off}</div>
+  <ul>${x.g.s.map((i,j)=>`<li class="${w?j<at?'past':j===at?'here':'':''}" ${attrs(rowAt(x.to,j))}><button data-do="jump" ${attrs(rowAt(x.to,j))}><span>${esc(i.t||i.n||'(no title)')}${w&&j===at?' <small>I’m here</small>':''}</span>${i.s?`<span class="ok" title="${FEELINGS[i.s]}">${FEEL[i.s]}</span>`:''}${kinds(i)}</button>
+   <button class="bare tool" data-do="movelinked" ${attrs(rowAt(x.to,j))} aria-label="Move ${esc(i.t||'this')} to another list" title="Move to another list">${HOP}</button><button class="bare tool grip" aria-label="Drag ${esc(i.t||'this')}" title="Drag to another list, or onto something to put it inside" tabindex="-1">${GRIP}</button></li>`).join('')}</ul>
+  ${addIn===key?`<form class="addin" data-stay ${attrs(x.to)}><input id="addin" maxlength="400" enterkeyhint="done" aria-label="Add to ${esc(name)}" placeholder="Add to ${esc(name)}"><button class="main">Add</button></form>`:x.g.s.length?'':'<p class="mute">Nothing in it yet.</p>'}</section>`}).join('')+(all.length?'':`<p class="mute">Nothing fits yet. It will appear here as soon as something does.</p>`)}
 /* On a list that others show: where else it can be seen. */
 function shownBy(g){
- if(!g?.id)return'';const at=[],look=(v,p)=>v.l?.forEach((x,i)=>{if(x.r?.includes(g.id))at.push([{...p,f:'l',i},x])});
- eachPlace((v,p)=>{look(v,p);eachItem(v,(x,path)=>look(x,{...p,path}))});
- return at.length?`<p class="mute shown">Also shown in ${at.map(([p,x])=>`<button data-do="jump" ${attrs(p)}>${esc(whereList(p))}${x.t&&x.t!==g.t?' › '+esc(x.t):''}</button>`).join(', ')}</p>`:''}
-/* Choose the lists to show: those inside this first, then any other. */
-function linkDlg(){
- const at=curPlace(),mine=waysNow()[way],on=new Set(mine?.r||[]),H=holders(),here=JSON.stringify(at.loose?[at.loose,at.path]:[at.c,at.k,at.path]),found=[];
- const look=(v,p)=>{for(const f of['l','w'])v[f]?.forEach((g,i)=>{if(g!==mine&&(f==='l'||on.has(g.id))&&(g.t||g.s.length||g.r))found.push({to:{...p,f,i},g,in:beneath(p,at,H)})})};
- eachPlace((v,p)=>{look(v,p);eachItem(v,(x,path)=>look(x,{...p,path}))});
- for(const x of found)x.at=(x.to.loose?'~'+x.to.loose:'')+readingOrder(x.to,H)+'#'+x.to.f+String(x.to.i).padStart(4,'0');
- found.sort((a,b)=>a.at<b.at?-1:1);linkable=found;
- const row=x=>`<label class="pick"><input type="checkbox" value="${found.indexOf(x)}" ${on.has(x.g.id)?'checked':''}><span><b>${esc(nameOfList(x.to,x.g))}</b><small>${esc(whereList(x.to))}</small></span><small>${sizeOf(x.g,lists)}</small></label>`;
- const inside=found.filter(x=>x.in),other=found.filter(x=>!x.in),names=new Map();for(const x of inside)if(x.g.t){const k=x.g.t.toLowerCase();names.set(k,[...names.get(k)||[],x])}
- const many=[...names.values()].filter(l=>l.length>1),t=short(cur().t||'this');
- openDlg(`<form data-stay id="linkform"><h2>Link other lists</h2><p class="mute">Their items show here and stay up to date. They still live where they are.</p>
- ${many.length?`<div class="btns same">${many.map(l=>`<button type="button" data-do="picksame" data-v="${l.map(x=>found.indexOf(x)).join()}">All ${l.length} named ${esc(short(l[0].g.t))}</button>`).join('')}</div>`:''}
- <h3>Inside ${esc(t)}</h3>${inside.map(row).join('')||`<p class="mute">There are no other lists inside ${esc(t)} yet.</p>`}
- ${other.length?`<details ${!inside.length||other.some(x=>on.has(x.g.id))?'open':''}><summary>Lists from elsewhere<small>${other.length}</small></summary>${other.map(row).join('')}</details>`:''}
- <div class="btns"><button type="button" data-do="closedlg">Cancel</button><button class="main">Done</button></div></form>`)}
+ const at=g?lists.all.filter(x=>x.g!==g&&isLinked(x.g)&&shownIn(x.g,lists).some(y=>y.g===g&&!y.via)):[];
+ return at.length?`<p class="mute shown">Also shown in ${at.map(x=>`<button data-do="jump" ${attrs(x.to)}>${esc(whereList(x.to))}${x.g.t&&x.g.t!==g.t?' › '+esc(x.g.t):''}</button>`).join(', ')}</p>`:''}
+/* Choose what to show: rules that keep themselves up to date, then single lists and paths, those inside this first. */
 let linkable=[];
+const rulesOn=()=>[...document.querySelectorAll('#linkform [data-rule]:checked')].map(b=>b.dataset.rule);
+function linkDlg(){
+ const at=curPlace(),mine=waysNow()[way]||{s:[]},P=lists=listPlaces(),t=short(cur().t||'this'),e=mine.e||[];
+ linkable=P.all.filter(x=>x.g!==mine&&holds(x.g)).map(x=>({x,in:isInside(x,at,P),hand:!!mine.r?.includes(x.g.id),skip:!!x.g.id&&e.includes(x.g.id),sub:!!x.g.id&&!!mine.d?.includes(x.g.id)})).sort((a,b)=>orderOf(a.x,P)<orderOf(b.x,P)?-1:1);
+ const names=new Map(),name=n=>{const r=ruleFor(n);if(r.length>1&&!names.has(r))names.set(r,{n,c:0});return names.get(r)};
+ for(const r of mine.a||[])if(r[0]==='=')name(r.slice(1));if(mine.t&&!/^(List|Path) \d+$/.test(mine.t))name(mine.t);
+ for(const y of linkable)if(y.in&&y.x.g.t&&!/^(List|Path) \d+$/.test(y.x.g.t)){const m=name(y.x.g.t);if(m){m.n=y.x.g.t;m.c++}}
+ const chip=(r,l,c)=>`<label class="chip"><input type="checkbox" data-rule="${esc(r)}" ${mine.a?.includes(r)?'checked':''}><span>${l}${c===undefined?'':`<small>${c}</small>`}</span></label>`,n=f=>linkable.filter(y=>y.in&&y.x.to.f===f).length;
+ const row=y=>{const i=linkable.indexOf(y),{x}=y;return`<div class="pick"><label><input type="checkbox" data-pick="${i}"><span><b>${ICONS[x.to.f]}${esc(fullName(x.to,x.g))}</b><small>${esc(whereList(x.to).split(' › ').slice(0,-1).join(' › '))}</small></span><small>${sizeOf(x.g,P)}</small></label><label class="sub"><input type="checkbox" data-sub="${i}" ${y.sub?'checked':''}>Also the lists inside its items</label></div>`};
+ const inside=linkable.filter(y=>y.in),other=linkable.filter(y=>!y.in),top=[...names].sort((a,b)=>(mine.a?.includes(b[0])||0)-(mine.a?.includes(a[0])||0)||b[1].c-a[1].c).slice(0,8);
+ openDlg(`<form data-stay id="linkform"><h2>Link lists and paths</h2><p class="mute">Their items show here, and still live where they are.</p>
+ <h3>Always include, inside ${esc(t)}</h3><div class="chips">${chip('*l','Every list',n('l'))}${chip('*w','Every path',n('w'))}${top.map(([r,m])=>chip(r,'Named '+esc(short(m.n)),m.c)).join('')}</div><p class="mute">New ones join by themselves. Untick any below to leave it out.</p>
+ <h3>One by one</h3>${inside.map(row).join('')||`<p class="mute">There are no other lists or paths inside ${esc(t)} yet.</p>`}
+ ${other.length?`<details ${other.some(y=>y.hand)?'open':''}><summary>From elsewhere<small>${other.length}</small></summary>${other.map(row).join('')}</details>`:''}
+ <div class="btns"><button type="button" data-do="closedlg">Cancel</button><button class="main">Done</button></div></form>`);syncPicks()}
+/* Tick what the rules take in, and remember what was chosen or left out by hand. */
+function syncPicks(){
+ const on=rulesOn(),box=i=>$(`#linkform [data-pick="${i}"]`);
+ for(const y of linkable){y.auto=y.in&&on.some(r=>fits(y.x,r));y.on=y.auto?!y.skip:y.hand}
+ const deep=linkable.filter(y=>y.on&&y.sub);
+ for(const y of linkable)if(!y.on&&!y.auto&&deep.some(d=>d!==y&&isInside(y.x,d.x.to,lists))){y.auto=true;y.on=!y.skip}
+ linkable.forEach((y,i)=>{const b=box(i);b.checked=y.on;b.closest('.pick').classList.toggle('nosub',!y.on||y.in&&on.includes('*l'))})}
+function pickChanged(t){
+ if(t.dataset.pick){const y=linkable[t.dataset.pick];if(y.auto)y.skip=!t.checked;else{y.hand=t.checked;y.skip=false}}
+ else if(t.dataset.sub)linkable[t.dataset.sub].sub=t.checked;
+ syncPicks()}
 function saveLinks(){
- const picked=[...document.querySelectorAll('#linkform input:checked')].map(i=>linkable[+i.value]),at=curPlace(),had=!!waysNow()[way]?.r;$('#dlg').close();
- if(!picked.length&&!had)return;
- turnTo(()=>{const v=getAt(at),same=picked.length&&picked.every(x=>x.g.t&&x.g.t===picked[0].g.t)&&picked[0].g.t;
-  if(!v.l?.length){setAt(at,{...v,l:[{s:[],...(same?{t:same}:{t:'List 1'})}]});way=0}
-  linkLists(at,way,picked.map(x=>x.to));return true});
- $('#main').classList.add('still');render();toast(picked.length?`Showing ${count(picked.length,'linked list')}.`:'No longer linked.',true)}
+ const at=curPlace(),f=ui.kind,on=linkable.filter(y=>y.on),always=rulesOn(),to=l=>l.map(y=>y.x.to),had=isLinked(waysNow()[way]);$('#dlg').close();
+ if(!on.length&&!always.length&&!had)return;
+ turnTo(()=>{const v=getAt(at),t=on[0]?.x.g.t||always.length===1&&always[0][0]==='='&&always[0].slice(1),same=t&&on.every(y=>y.x.g.t&&ruleFor(y.x.g.t)===ruleFor(t));
+  if(!v?.[f]?.length){setAt(at,{...v,[f]:[{s:[],t:same?t:KIND[f]+' 1'}]});way=0}
+  linkLists({...at,f},way,to(on.filter(y=>!y.auto)),{always,deep:to(on.filter(y=>y.sub)),except:to(linkable.filter(y=>y.auto&&y.skip))});return true});
+ still();toast(on.length?`Showing ${count(on.length,on.every(y=>y.x.to.f==='w')?'linked path':'linked list')}.`:always.length?'It will fill itself.':'No longer linked.',true)}
+const still=()=>{$('#main').classList.add('still');render()};
+/* Put an item somewhere in a list or path on this page. The page stays where it is. */
+function moveRowTo(from,to,n){
+ const name=getAt(from).t,was=waysNow()[way],stay=samePlace({...from,path:from.path.slice(0,-1)},to)&&from.path.at(-1).slice(0,2).join()===[to.f,to.i].join();
+ const hit=turnTo(()=>moveInto(from,to,n));if(!hit)return void toast('That is inside the thing you’re moving.');
+ if(was.t){const i=waysNow().findIndex(p=>p.t===was.t);if(i>=0)way=i}
+ still();if(!stay){const{row,...g}=hit;toast(`Moved to ${short(fullName(g))}.`,true)}return hit}
+/* The same for those who would rather not drag: every list on this page, or any other. */
+let moving1=null;
+function moveDlg(from){
+ const l=from.path.at(-1),own=waysNow().map((g,i)=>({to:{...curPlace(),f:ui.kind,i},g})),all=[...own,...shownNow().filter(x=>x.to)].filter(x=>!(samePlace({...from,path:from.path.slice(0,-1)},x.to)&&x.to.f===l[0]&&x.to.i===l[1])&&!isWithin(x.to,from));
+ moving1={from,all};
+ openDlg(`<form data-stay><h2>Move ${esc(short(getAt(from).t))} to…</h2><div class="turns">${all.map((x,n)=>`<button type="button" style="${paintOf(x.to)}" data-do="moveto" data-v="${n}">${ICONS[x.to.f]}<span><b>${esc(fullName(x.to,x.g))}</b><small>${count(x.g.s.length,x.to.f==='w'?'stage':'item')}</small></span></button>`).join('')}<button type="button" data-do="moveto" data-v="any">${ICONS.turn}<span><b>Somewhere else…</b><small>Any list or path you have</small></span></button></div><div class="btns"><button type="button" class="bare" data-do="moveto" data-v="del">Delete it</button><button type="button" class="bare" data-do="closedlg">Cancel</button></div></form>`)}
 function setRows(list,tag,draw=true){
  mark(tag&&tag+curTag());
  const p=[...waysNow()];p[way]={...p[way],s:list};list=p.filter(holds);
@@ -405,10 +442,7 @@ function setWays(w,tag){mark(tag&&tag+curTag());setCur({...cur(),[ui.kind]:w});s
 /* A new list or path has a name from the start, ready to be typed over. */
 function newWay(){const w=waysNow(),name=KIND[ui.kind]+' ';let n=w.length+1;while(w.some(p=>p.t===name+n))n++;
  setWays([...w,{t:name+n,s:[]}]);way=w.length;draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
-/* Send one item to the end of another list, such as from To read to Read. */
-function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[{h,...x}]=w[way].s.splice(n,1);w[to].s.push(x);const name=wayName(w[to],to),was=w[way];
- setWays(w.filter(holds));way=Math.max(0,waysNow().findIndex(p=>p.t===was.t&&p.s.length===was.s.length));$('#main').classList.add('still');drawMain();toast(`Moved to “${name}”.`,true)}
-function openItems(f,n=0){way=n;ui.kind=f;ui.page='items';draft='';sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
+function openItems(f,n=0){way=n;addIn='';ui.kind=f;ui.page='items';draft='';sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
 function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));setRows(l);return true}
 function addRows(lines){const l=lines.map(t=>t.trim().slice(0,400)).filter(Boolean).map(t=>({t}));if(!l.length)return;draft='';
  const w=ui.kind==='w',was=rowsNow();if(w&&!was.length)l[0].h=1; // a new path starts where you are
@@ -444,11 +478,12 @@ const addWays=v=>['l','w'].map(f=>`<button data-do="items" data-v="${f}" ${v[f]?
 /* A list or path as seen from its square: enough to recognise it, and a way in. */
 const stageOf=l=>{const at=hereIn(l);return at<0?count(l.length,'stage'):`${at+1} of ${l.length}`};
 const allIn=p=>[...p.s,...shownIn(p,lists).flatMap(x=>x.g?.s||[])];
-function glance(f,all){
+function glance(f,all,kind=f){
  const w=f==='w';
- if(all.length>1)return`<div class="drill glance"><h2>${ICONS[f]}${KIND[f]}s<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="${f}" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(wayName(p,i,f))}</b><small>${w?stageOf(p.s):sizeOf(p,lists)}</small><span>${esc(w?p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet':allIn(p).slice(0,3).map(x=>x.t).filter(Boolean).join(', ')||'Nothing here yet')}</span></button>`).join('')}</div></div>`;
+ if(all.length>1)return`<div class="drill glance"><h2>${ICONS[f]}${KIND[f]}s<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="${f}" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(wayName(p,i,f))}</b><small>${w&&!isLinked(p)?stageOf(p.s):sizeOf(p,lists)}</small><span>${esc(w&&!isLinked(p)?p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet':allIn(p).slice(0,3).map(x=>x.t).filter(Boolean).join(', ')||'Nothing here yet')}</span></button>`).join('')}</div></div>`;
+ if(w&&isLinked(all[0]))return glance('l',all,'w');
  const p=all[0],l=w?p.s:allIn(p),at=w?hereIn(l):-1,from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
- return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${esc(p.t||KIND[f])}${p.f?FEEL[p.f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
+ return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[kind]}${esc(p.t||KIND[kind])}${p.f?FEEL[p.f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${kind}">Open ${KIND[kind].toLowerCase()}</button></div>`}
 /* Where the feelings inside a square come from, each one a way straight to it. Closed until asked for. */
 let insideOpen=false;
 function insideList(all){
@@ -538,8 +573,8 @@ function turnDlg(){
  const at=curPlace(),v=cur(),item=deep.length>0,k=keyAt(sel),o=[],name=t=>`“${t.length>30?t.slice(0,29)+'…':t}”`;let title;
  if(ui.page==='items'){
   const f=ui.kind,g=waysNow()[way],r=canUnfold(at,f,way),a=KIND[f].toLowerCase(),b=f==='l'?'path':'list';title=name(wayName(g,way));
-  o.push(['group','A '+b,f==='l'?'The items become stages, in the same order.':'The stages become items, in the same order.',ICONS[f==='l'?'w':'l'],g.r?linkedNo:g.s.length?'':`This ${a} is empty.`]);
-  o.push(['unfold','A chart',`Each ${f==='l'?'item':'stage'} becomes a square inside ${v.t?name(v.t):'this'}.`,ICONS.full,g.r?linkedNo:r.ok?'':!r.n?`This ${a} is empty.`:r.free===8?`It has ${r.n} ${f==='l'?'items':'stages'}, and a chart has room for 8.`:`It has ${count(r.n,f==='l'?'item':'stage')}, and ${v.t?name(v.t):'this'} has only ${count(r.free,'free square')} inside.`]);
+  o.push(['group','A '+b,f==='l'?'The items become stages, in the same order.':'The stages become items, in the same order.',ICONS[f==='l'?'w':'l'],g.s.length||isLinked(g)?'':`This ${a} is empty.`]);
+  o.push(['unfold','A chart',`Each ${f==='l'?'item':'stage'} becomes a square inside ${v.t?name(v.t):'this'}.`,ICONS.full,isLinked(g)?linkedNo:r.ok?'':!r.n?`This ${a} is empty.`:r.free===8?`It has ${r.n} ${f==='l'?'items':'stages'}, and a chart has room for 8.`:`It has ${count(r.n,f==='l'?'item':'stage')}, and ${v.t?name(v.t):'this'} has only ${count(r.free,'free square')} inside.`]);
  }else{
   title=v.t?name(v.t):'this';const chart=item?S.charts[v.x]:null,sq=!item&&!loose;
   if(sq&&k==='g'){title='this chart';const x=S.charts[ui.chart],h=held.get(ui.chart),to=x.parent?`in ${name(text(x.parent.c,x.parent.k)||'its square')}`:h?`in ${name(getAt(h).t||'its item')}`:'in Loose thoughts',none=EIGHT.some(i=>filled(cell(ui.chart,'p'+i))||hasInside(ui.chart,'p'+i))?'':'This chart is empty.';
@@ -588,8 +623,10 @@ const DO={
  way(b){way=+b.dataset.v;draft='';$('#main').classList.add('still');drawMain();$(`[data-do=way][data-v="${way}"]`)?.focus()},
  newway(){newWay()},
  linklists(){linkDlg()},
- unlinklist(b){const id=b.dataset.v;mark();setCur({...cur(),l:cur().l.map((g,i)=>{if(i!==way)return g;const r=g.r.filter(x=>x!==id),{r:_,...x}=g;return r.length?{...x,r}:x})});dropIds();save();$('#main').classList.add('still');render();toast('No longer shown here. The list itself is unchanged.',true)},
- picksame(b){const l=b.dataset.v.split(',').map(n=>document.querySelector(`#linkform input[value="${n}"]`)),to=!l.every(i=>i.checked);l.forEach(i=>i.checked=to)},
+ unlinklist(b){const x=shownNow()[b.dataset.v],at=ownTo(),id=x.id;
+  turnTo(()=>{const e=x.auto||x.deep?nameLists([x.to]):[],v=getAt(at);setAt(at,{...v,[at.f]:v[at.f].map((g,i)=>{if(i!==way)return g;const{r=[],a,d=[],e:out=[],...y}=g;return{...y,...tidyShows({r:r.filter(q=>q!==id),a,d:d.filter(q=>q!==id),e:[...out,...e]})}})});dropIds();return true});
+  still();toast('No longer shown here. The list itself is unchanged.',true)},
+
  loose(b){openLoose(b.dataset.id)},
  /* Back from an item to the list it is in. One left completely empty is taken out. */
  closeloose(){
@@ -611,9 +648,11 @@ const DO={
  delproject(){const p=projectOf(project);mark();S.projects=S.projects.filter(x=>x!==p);for(const x of[...S.inbox,...all()])if(x.p===p.id)delete x.p;ui.page='inbox';save();render();toast('Project deleted. Everything in it was kept.',true)},
  closeitems(){if(loose||deep.length){ui.page='loose';render();$('#main').scrollTop=0;return}more=false;$('#panel').scrollTop=0;go(ui.chart,sel,1.06);sheet(true)},
  here(b){const n=+b.dataset.v,was=hereIn(rowsNow());setRows(rowsNow().map(({h,...i},j)=>j===n&&n!==was?{...i,h:1}:i));$(`[data-do=here][data-v="${n}"]`)?.focus()},
- itemmove(b){const n=+b.dataset.v,w=waysNow();if(w.length===2)return hop(n,1-way);
-  openDlg(`<form data-stay><h2>Move to which list?</h2><p class="mute">${esc(rowsNow()[n].t||'')}</p><div class="hops">${w.map((p,i)=>i===way?'':`<button type="button" data-do="hopto" data-n="${n}" data-v="${i}">${esc(wayName(p,i))}</button>`).join('')}</div><div class="btns"><button type="button" class="bare" data-do="closedlg">Cancel</button></div></form>`)},
- hopto(b){$('#dlg').close();hop(+b.dataset.n,+b.dataset.v)},
+ itemmove(b){const n=+b.dataset.v,w=waysNow(),from=rowAt(ownTo(),n);if(w.length===2&&!isLinked(w[way]))return void moveRowTo(from,{...ownTo(),i:1-way});moveDlg(from)},
+ movelinked(b){moveDlg(placeOf(b.dataset))},
+ moveto(b){const{from,all}=moving1,v=b.dataset.v;$('#dlg').close();if(v==='any')return pickList(from);
+  if(v==='del'){mark();setAt(from,null);save();still();return toast('Deleted.',true)}moveRowTo(from,all[v].to)},
+ addhere(b){const x=shownNow()[b.dataset.v],key=JSON.stringify(x.to);addIn=addIn===key?'':key;still();$('#addin')?.focus()},
  itemdel(b){const n=+b.dataset.v;setRows(rowsNow().filter((_,j)=>j!==n));toast('Removed.',true)},
  dropitems(){const f=KIND[ui.kind];setWays(waysNow().filter((_,i)=>i!==way));dropIds();save();way=Math.max(0,way-1);$('#main').classList.add('still');drawMain();toast(f+' deleted.',true)},
  words(){ui.words=!ui.words;render();$('#words').focus({preventScroll:true})},
@@ -697,7 +736,7 @@ function bring(replace){
    for(const{p}of list)if(p.id){p.key=p.id=m[p.id];if(p.parentId)p.parentId=m[p.parentId]||''}
    for(const{p}of list)for(const v of[...Object.values(p.cells||{}),...p.key==='@thoughts'?p.list:[]])eachItem(v,i=>{if(m[i.x])i.x=m[i.x]});
    const gs=[],gm={};for(const{p}of list)for(const v of[...Object.values(p.cells||{}),...p.key==='@thoughts'?p.list:[]])eachGroup(v,g=>gs.push(g));
-   for(const g of gs)if(g.id)g.id=gm[g.id]??=uid();for(const g of gs)if(g.r)g.r=g.r.map(x=>gm[x]||x)}
+   for(const g of gs)if(g.id)g.id=gm[g.id]??=uid();for(const g of gs)for(const f of['r','d','e'])if(g[f])g[f]=g[f].map(x=>gm[x]||x)}
  }
  reconcile(list);save();$('#dlg').close();
  const first=list.find(f=>S.charts[f.p.id]&&!S.charts[f.p.id].parent)||list.find(f=>S.charts[f.p.id]);
@@ -834,7 +873,7 @@ document.addEventListener('click',e=>{
  select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
 });
 document.addEventListener('toggle',e=>{if(e.target.id==='inside')insideOpen=e.target.open;if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
-document.addEventListener('submit',e=>{if(e.target.id==='linkform'){e.preventDefault();return saveLinks()}if(e.target.id==='newlink'){e.preventDefault();return addLink($('#linkurl').value)}if(e.target.id==='newproj'){e.preventDefault();const n=$('#projname').value.trim();if(n)addProject(n);return}if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim(),p=e.target.dataset.p,id=uid();if(!t)return;mark();S.inbox.unshift({id,t,...(p?{p}:{})});save();if(newKind!=='t'){loose=id;deep=[];return openItems(newKind)}render();$('#newthought').focus()});
+document.addEventListener('submit',e=>{if(e.target.id==='linkform'){e.preventDefault();return saveLinks()}if(e.target.className==='addin'){e.preventDefault();const to=placeOf(e.target.dataset);if(turnTo(()=>addTo(to,[$('#addin').value]))){still();$('#addin')?.focus()}return}if(e.target.id==='newlink'){e.preventDefault();return addLink($('#linkurl').value)}if(e.target.id==='newproj'){e.preventDefault();const n=$('#projname').value.trim();if(n)addProject(n);return}if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim(),p=e.target.dataset.p,id=uid();if(!t)return;mark();S.inbox.unshift({id,t,...(p?{p}:{})});save();if(newKind!=='t'){loose=id;deep=[];return openItems(newKind)}render();$('#newthought').focus()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(t.id==='title')retitle(t.value);
  else if(t.id==='newitem')draft=t.value;
@@ -851,6 +890,7 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
 document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='horizon')edit({[deep.length?'z':'h']:t.value});
  else if(t.dataset.item){const full=i=>i.t?.trim()||i.n?.trim()||i.l||i.w||i.u||i.x;if(rowsNow().some(i=>!full(i))){const l=rowsNow().filter(full);setTimeout(()=>{if(ui.page==='items')setRows(l,'tidy')})}}
+ else if(t.closest('#linkform'))pickChanged(t);
  else if(t.id==='wantlink'){wantLink=t.checked;drawPanel();$('#wantlink').focus()}
  else if(t.id==='linkdefault'){mark();S.prefs.linkDefault=wantLink=t.checked;save();render()}
  else if(t.id==='place'&&t.value){const c=ui.chart,k=keyAt(sel);turnTo(()=>{plant(takeAway({loose:t.value}),c,k);return true});render()}
@@ -871,25 +911,30 @@ document.addEventListener('paste',e=>{ // a pasted list becomes one item per lin
    Over the edge of a row a line shows where it will land; over the middle it goes inside. A label says which before letting go. */
 let carry=null;
 const short=t=>{t=(t||'').trim()||'Untitled';return`“${t.length>28?t.slice(0,27)+'…':t}”`};
+const placeOfRow=li=>li.closest('#rows')?rowAt(ownTo(),+li.dataset.n):placeOf(li.dataset);
 /* What letting go here would do: {el, cls, say, run}, or null for nothing. */
 function landing(d,x,y){
- const e=document.elementFromPoint(x,y),li=e?.closest?.('#rows li'),tab=e?.closest?.('[data-do=way]'),inn='into';if(!e)return null;
+ const e=document.elementFromPoint(x,y),li=e?.closest?.('#rows li,.linked li'),tab=e?.closest?.('[data-do=way]'),inn='into';if(!e)return null;
  if(d.kind==='row'){
-  const here=curPlace(),from={...here,path:[...here.path,[ui.kind,way,d.n]]},name=rowsNow()[d.n]?.t;
-  if(li){const n=+li.dataset.n,r=li.getBoundingClientRect(),at=(y-r.top)/r.height;if(n===d.n)return null;
-   if(at>.28&&at<.72){const to={...here,path:[...here.path,[ui.kind,way,n]]},t=rowsNow()[n].t;const one=KIND[ui.kind].toLowerCase(),has=rowsNow()[n][ui.kind];
+  const{from,name}=d,own=ownTo(),mine=!!d.el.closest('#rows'),[f0,i0,n0]=from.path.at(-1),up={...from,path:from.path.slice(0,-1)},same=to=>samePlace(up,to)&&to.f===f0&&to.i===i0;
+  const into=(el,to,say)=>same(to)||isWithin(to,from)?null:{el,cls:inn,say:say||'Move to '+short(fullName(to)),run:()=>moveRowTo(from,to)};
+  if(li){const at=placeOfRow(li),[f,i,n]=at.path.at(-1),to={...at,path:at.path.slice(0,-1),f,i},r=li.getBoundingClientRect(),q=(y-r.top)/r.height,t=getAt(at)?.t;if(isWithin(at,from))return null;
+   if(q>.28&&q<.72){const one=KIND[f].toLowerCase(),has=getAt(at)[f];
     return{el:li,cls:inn,say:'Put inside or swap',pick:[
-     [INTO,'Put inside '+short(t),has?`Goes at the end of its ${one}`:`Makes it a ${one} of its own`,()=>nested(()=>nestIn(from,to,ui.kind),name,t)],
-     [SWAP,'Swap places','',()=>{const l=[...rowsNow()];[l[d.n],l[n]]=[l[n],l[d.n]];setRows(l);toast('Swapped.',true)}]]}}
-   const to=n+(at>.5?1:0)-(d.n<n?1:0);return to===d.n?null:{el:li,cls:at>.5?'after':'before',say:'Move here',run:()=>{moveRow(d.n,to);return to}}}
-  if(tab&&+tab.dataset.v!==way){const v=+tab.dataset.v;return{el:tab,cls:inn,say:'Move to '+short(wayName(waysNow()[v],v)),run:()=>hop(d.n,v)}}
-  const back=e.closest('.backto');if(back&&deep.length){const[f,i]=deep.at(-1).at,to={...here,path:here.path.slice(0,-1),f,i},t=cur().t;
+     [INTO,'Put inside '+short(t),has?`Goes at the end of its ${one}`:`Makes it a ${one} of its own`,()=>nested(()=>nestIn(from,at,f),name,t)],
+     [SWAP,'Swap places','',()=>{if(turnTo(()=>swapItems(from,at))){still();toast('Swapped.',true)}else toast('One of these is inside the other.')}]]}}
+   const k=n+(q>.5?1:0);if(same(to)&&(k===n0||k===n0+1))return null;
+   return{el:li,cls:q>.5?'after':'before',say:same(to)?'Move here':'Move to '+short(fullName(to)),run:()=>moveRowTo(from,to,k)}}
+  const box=e.closest('.linked[data-f]');if(box)return into(box,placeOf(box.dataset));
+  if(!mine&&e.closest('#additem'))return into($('#additem'),own);
+  if(tab)return into(tab,{...own,i:+tab.dataset.v},'Move to '+short(wayName(waysNow()[+tab.dataset.v],+tab.dataset.v)));
+  const back=e.closest('.backto');if(mine&&back&&deep.length){const[f,i]=deep.at(-1).at,to={...own,path:own.path.slice(0,-1),f,i},t=cur().t;
    return{el:back,cls:inn,say:'Take out of '+short(t),run:()=>{if(turnTo(()=>intoGroup(from,to))){render();toast(`${short(name)} is out of ${short(t)}.`,true)}}}}
   return null}
  if(d.kind==='way'){
   const at=curPlace(),f=ui.kind,g=waysNow(),name=wayName(g[d.n],d.n),go=(j,m,t)=>()=>{const n=turnTo(()=>[nestGroup(at,f,d.n,j,m,name)])[0];way=n;render();toast(`${short(name)} is now inside ${short(t)}.`,true)};
   if(tab&&+tab.dataset.v!==d.n){const v=+tab.dataset.v,t=wayName(g[v],v);return{el:tab,cls:inn,say:'Put inside '+short(t),run:go(v,undefined,t)}}
-  if(li&&d.n!==way){const n=+li.dataset.n,t=rowsNow()[n].t;return{el:li,cls:inn,say:'Put inside '+short(t),run:go(way,n,t)}}
+  if(li?.closest('#rows')&&d.n!==way){const n=+li.dataset.n,t=rowsNow()[n].t;return{el:li,cls:inn,say:'Put inside '+short(t),run:go(way,n,t)}}
   return null}
  if(d.kind==='loose'){const q=e.closest('[data-drag=loose]');if(!q||q.dataset.id===d.id)return null;const t=q.children[1].textContent;
   return{el:q,cls:inn,say:'Put inside '+short(t),run:()=>nested(()=>nestIn({loose:d.id},{loose:q.dataset.id},'l'),d.name,t)}}
@@ -928,13 +973,13 @@ function settleDrop(run){
  if(!run)return void end('0 0',{scale:1,opacity:1});
  const l=d.to,t=l.el.getBoundingClientRect(),landed=run();
  if(l.cls==='into')end(`${t.left+t.width/2-d.r.left-d.r.width/2}px ${t.top+t.height/2-d.r.top-d.r.height/2}px`,{scale:.15,opacity:0});
- else{const n=$(`#rows li[data-n="${landed}"]`)?.getBoundingClientRect();if(n)end(`0 ${n.top-d.r.top}px`,{scale:1,opacity:.4});else g.remove()}
+ else{const n=landed&&[...document.querySelectorAll('#rows li,.linked li')].find(q=>samePlace(placeOfRow(q),rowAt(landed,landed.row)))?.getBoundingClientRect();if(n)end(`0 ${n.top-d.r.top}px`,{scale:1,opacity:.4});else g.remove()}
 }
 document.addEventListener('pointerdown',e=>{
  if(carry?.wait&&!e.target.closest('#pick')){putDown(false);return}
  if(carry||lift||e.button||!e.isPrimary)return;
  const grip=e.target.closest?.('.grip'),el=grip?grip.closest('li'):e.target.closest?.('[data-drag]');if(!el)return;
- carry={el,id0:e.pointerId,x:e.clientX,y:e.clientY,at:[e.clientX,e.clientY],touch:e.pointerType!=='mouse',...(grip?{kind:'row',n:+el.dataset.n}:{kind:el.dataset.drag,n:+el.dataset.v,id:el.dataset.id,name:el.dataset.drag==='chart'?nameOf(el.dataset.id):el.children[1]?.textContent})};
+ carry={el,id0:e.pointerId,x:e.clientX,y:e.clientY,at:[e.clientX,e.clientY],touch:e.pointerType!=='mouse',...(grip?{kind:'row',from:placeOfRow(el),name:getAt(placeOfRow(el))?.t}:{kind:el.dataset.drag,n:+el.dataset.v,id:el.dataset.id,name:el.dataset.drag==='chart'?nameOf(el.dataset.id):el.children[1]?.textContent})};
  if(grip){e.preventDefault();grip.focus({preventScroll:true});carry.grip=true}
  else if(carry.touch)carry.timer=setTimeout(()=>{if(carry&&!carry.on){pickUp();navigator.vibrate?.(12)}},320)});
 document.addEventListener('pointermove',e=>{const d=carry;if(!d||d.wait||e.pointerId!==d.id0)return;

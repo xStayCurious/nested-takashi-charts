@@ -9,7 +9,7 @@ const KEYS=['g',...EIGHT.map(i=>'p'+i),...EIGHT.flatMap(i=>EIGHT.map(j=>'a'+i+j)
 const links=u=>tidyLinks(u).join(' ');
 const inner=i=>[i.s||0,i.x||'',i.c||'',i.z||'',links(i.u),flatGroups(i.l),flatGroups(i.w,true)];
 const flat=(l,path)=>l?JSON.stringify(tidy(l,path).map(i=>[i.t||'',(i.n||'').trim(),i.h||0,...inner(i)])):'[]';
-const flatGroups=(w,path)=>w?JSON.stringify(tidyGroups(w,path).map(p=>[p.t||'',flat(p.s,path),p.f||0,p.id||'',(p.r||[]).join(' ')])):'[]';
+const flatGroups=(w,path)=>w?JSON.stringify(tidyGroups(w,path).map(p=>[p.t||'',flat(p.s,path),p.f||0,p.id||'',...['r','a','d','e'].map(f=>(p[f]||[]).join('|'))])):'[]';
 const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0,flatGroups(v.l),flatGroups(v.w,true),links(v.u)]:['','','','',0,'[]','[]',''];
 const eq=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 const three=(l,r,b)=>l===r||r===b?l:l===b?r:undefined;
@@ -36,7 +36,7 @@ function mergeList(l,r,b,path){
 function mergeGroups(l,r,b,path){
  const keyed=x=>{const n={},m=new Map();for(const p of tidyGroups(x,path)){const t=p.t||'';n[t]=(n[t]||0)+1;m.set(n[t]+' '+t,p)}return m};
  const[L,R,B]=[l,r,b].map(keyed),out=[],same=(p,q)=>flatGroups([p],path)===flatGroups([q],path);
- for(const[k,p]of R){const q=L.get(k),o=B.get(k);if(!q&&o&&same(p,o))continue;out.push(q?{...p,f:three(q.f||0,p.f||0,o?.f||0)??q.f,id:three(q.id||'',p.id||'',o?.id||'')??p.id,r:mergeIds(q.r,p.r,o?.r),s:mergeList(q.s,p.s,o?.s,path)}:p)}
+ for(const[k,p]of R){const q=L.get(k),o=B.get(k);if(!q&&o&&same(p,o))continue;out.push(q?{...p,f:three(q.f||0,p.f||0,o?.f||0)??q.f,id:three(q.id||'',p.id||'',o?.id||'')??p.id,...Object.fromEntries(['r','a','d','e'].map(f=>[f,mergeIds(q[f],p[f],o?.[f])])),s:mergeList(q.s,p.s,o?.s,path)}:p)}
  for(const[k,p]of L){const o=B.get(k);if(!R.has(k)&&!(o&&same(p,o)))out.push(p)}
  return out;
 }
