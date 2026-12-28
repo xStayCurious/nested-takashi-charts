@@ -18,7 +18,7 @@ Every push to `main` then updates the site.
 Until this is done the app works fully, but saves only in the browser or a local folder. Google changes its console from time to time, so names may differ slightly.
 
 1. At <https://console.cloud.google.com>, create a project.
-2. Under **APIs & Services > Library**, enable the **Google Drive API**.
+2. Under **APIs & Services > Library**, enable the **Google Drive API** and the **Google Picker API** (used to choose a folder in Drive).
 3. Open **Google Auth Platform** and fill in the basics: app name `Netacha`, support email, audience **External**.
    Under **Branding**, add the site address as the home page and `/about.html` on the site as the privacy policy.
 4. Under **Data Access**, add the scope `https://www.googleapis.com/auth/drive.file`. Add no others.

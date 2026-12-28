@@ -40,6 +40,14 @@ test('a wrong client secret is named as the problem',async()=>{
  const s=await post('/api/google/start'),q=new URL((await s.json()).url).searchParams;reply({error:'invalid_client'},401);
  assert.equal((await get('/api/google/callback?code=c&state='+q.get('state'),jar(s))).headers.get('Location'),'/?google=secret');
 });
+test('choosing a folder passes back only a well-formed folder id',async()=>{
+ const go=async more=>{const s=await post('/api/google/start','',O,'{"hint":"a@b.c","pick":true}'),q=new URL((await s.json()).url).searchParams;
+  assert.equal(q.get('trigger_onepick'),'true');assert.equal(q.get('allow_folder_selection'),'true');assert.equal(q.get('scope'),SCOPE);
+  reply({refresh_token:'r',access_token:'x',scope:SCOPE});const r=await get('/api/google/callback?state='+q.get('state')+more,jar(s));return[r.headers.get('Location'),r.headers.getSetCookie().some(c=>c.startsWith('__Host-netacha='))]};
+ assert.deepEqual(await go('&code=c&picked_file_ids=1AbC-d_9xyz'),['/?google=ok&folder=1AbC-d_9xyz',true]);
+ for(const bad of['&code=c','&error=access_denied','&code=c&picked_file_ids=%0d%0aSet-Cookie:x'])assert.deepEqual(await go(bad),['/?google=unpicked',false]); // and stays signed in
+ assert.equal(new URL((await(await post('/api/google/start')).json()).url).searchParams.has('trigger_onepick'),false);
+});
 test('reports when it is not set up',async()=>{
  const r=await worker.fetch(new Request(O+'/api/google'),{});assert.deepEqual(await r.json(),{ready:false,missing:['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']});
  const s=await worker.fetch(new Request(O+'/api/google'),{GOOGLE_CLIENT_ID:'id\n',GOOGLE_CLIENT_SECRET:' '});assert.deepEqual(await s.json(),{ready:false,missing:['GOOGLE_CLIENT_SECRET']});

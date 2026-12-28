@@ -1,5 +1,5 @@
 // Google Drive as a folder of Markdown files. The browser talks to Google directly; no server is involved.
-// The drive.file permission only covers files this app created.
+// The drive.file permission only covers files this app created and a folder the person chooses.
 import {GOOGLE_CLIENT_ID} from './config.js';
 
 const SCOPE='https://www.googleapis.com/auth/drive.file',API='https://www.googleapis.com/',TOKEN='harada.google';
@@ -23,10 +23,11 @@ export const prepare=()=>checking??=(async()=>{
    switching accounts in another tab can never mix two people's charts. */
 let owner='';
 const stored=()=>{try{const t=JSON.parse(sessionStorage.getItem(TOKEN));return t&&t.until>Date.now()?t:null}catch{return null}};
+const who=u=>({account:u.emailAddress,name:u.displayName||'',photo:/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(u.photoLink)?u.photoLink:''});
 async function keep(value,seconds){
- const r=await fetch(API+'drive/v3/about?fields=user(emailAddress)',{headers:{Authorization:'Bearer '+value}});
+ const r=await fetch(API+'drive/v3/about?fields=user(emailAddress,displayName,photoLink)',{headers:{Authorization:'Bearer '+value}});
  if(!r.ok)throw Error(isOff(await r.text())?OFF:`Google Drive answered with an error (${r.status}).`);
- const t={value,until:Date.now()+(seconds-120)*1000,account:(await r.json()).user.emailAddress};
+ const t={value,until:Date.now()+(seconds-120)*1000,...who((await r.json()).user)};
  sessionStorage.setItem(TOKEN,JSON.stringify(t));return t;
 }
 const drop=()=>{try{sessionStorage.removeItem(TOKEN)}catch{}};
@@ -49,13 +50,15 @@ async function token(){
 export async function use(account){owner=account;await token()}
 /* Who has just signed in. */
 export async function account(){owner='';if(mode==='server')drop();const t=stored()||await renew();return owner=t.account}
+export const person=()=>{const t=stored();return t?.name===undefined?null:t};
 export async function forget(){drop();if(mode!=='popup')await fetch('api/google/signout',{method:'POST'}).catch(()=>{})}
 
 /* Resolves once signed in. With the server the page leaves for Google and comes back with ?google=… */
-export async function signIn(email){
+export async function signIn(email,pick){
  await prepare();
+ if(!mode)throw Error('Google sign-in is not set up on this site yet.');
  if(mode==='server'){
-  const r=await fetch('api/google/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hint:email||''})});
+  const r=await fetch('api/google/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hint:email||'',pick:!!pick})});
   if(!r.ok)throw Error('Google sign-in could not start. Try again.');
   location.assign((await r.json()).url);return new Promise(()=>{});
  }
@@ -107,4 +110,20 @@ export const io={mergeCopies:true,writers:4,
  },
  async remove(id){try{await post(`drive/v3/files/${id}?fields=id`,'PATCH',{trashed:true})}catch(e){if(e.status!==404)throw e}} // to the Drive bin, so it can be recovered
 };
+/* Put the Netacha folder inside another one. Drive itself remembers this, so every device agrees. */
+export async function moveTo(id){
+ if(!folder)await io.list();
+ if(id===folder)throw Error('That is the Netacha folder itself. Choose the folder it should go inside.');
+ if(id!=='root'){const t=await json(`drive/v3/files/${id}?fields=mimeType,capabilities(canAddChildren)`);
+  if(t.mimeType!==MIME)throw Error('That is a file. Choose a folder instead.');
+  if(t.capabilities?.canAddChildren===false)throw Error('You can’t add files to that folder. Choose another one.')}
+ const{parents=[]}=await json(`drive/v3/files/${folder}?fields=parents`);
+ if(!parents.includes(id))await post(`drive/v3/files/${folder}?`+new URLSearchParams({addParents:id,removeParents:parents.join(','),fields:'id'}),'PATCH',{});
+}
+/* Name of the folder ours sits in. Empty for My Drive, or a place the app was never shown. */
+export async function home(){
+ if(!folder)await io.list();
+ const p=(await json(`drive/v3/files/${folder}?fields=parents`)).parents?.[0];
+ try{return p?(await json(`drive/v3/files/${p}?fields=name`)).name:''}catch(e){if(e.status===404||e.status===403)return'';throw e}
+}
 export const folderLink=()=>folder&&'https://drive.google.com/drive/folders/'+folder;
