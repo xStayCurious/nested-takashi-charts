@@ -194,3 +194,14 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 #words[aria-checked=true] .ic,#words[aria-checked=false] span{color:var(--ink)}
 @media(max-width:640px){.head>div:first-child{flex-basis:100%}.head{gap:10px 6px}}
 @media(max-width:640px){.head .seg button:not(.pic){padding:4px 8px}.crumbs{flex-wrap:nowrap}#words{gap:5px}}
+.q{width:30px;height:30px;min-height:0;padding:0;border-radius:50%;font-weight:700;font-size:15px;color:var(--mute);position:relative}
+.q::after{content:"";position:absolute;inset:-8px}
+.kinds section{border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.kinds section.now{border:2px solid var(--c)}
+.kinds h3{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:17px}.kinds h3 small{margin-left:auto}
+.pair{display:flex;align-items:center;justify-content:center;gap:16px}.pair b{font-size:22px;color:var(--mute)}
+.pair figure{margin:0;flex:0 1 130px;text-align:center}
+.pair figcaption{font-size:13px;color:var(--mute);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pair rect{fill:var(--line)}.pair .ring{fill:none;stroke:var(--mute);stroke-width:1.6}
+.pair .lit{fill:var(--c);animation:share 1.6s ease-in-out infinite alternate}
+@keyframes share{from{opacity:1}to{opacity:.55}}

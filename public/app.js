@@ -86,7 +86,7 @@ function drawChart(){
  <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}
  <button id="words" role="switch" aria-checked="${!ui.words}" data-do="words" aria-label="Show icons instead of words" title="Words or icons"><span>abc</span><u></u>${ICONS.full}</button></div>`;
  if(x.parent){
-  h+=`<div class="link ${ui.words?'':'pics'}">${ui.words?`<span>${esc(shares(x))}</span>`:`<span title="${esc(shares(x))}">${ICONS.link}</span>`}${seg('relink',[['none','Separate'],['goal','Link centre'],['block','Link 3×3']],x.link)}</div>`;
+  h+=`<div class="link ${ui.words?'':'pics'}">${ui.words?`<span>${esc(shares(x))}</span>`:`<span title="${esc(shares(x))}">${ICONS.link}</span>`}${seg('relink',[['none','Separate'],['goal','Link centre'],['block','Link 3×3']],x.link)}<button class="q" data-do="linkhelp" aria-label="What do these mean?" title="What do these mean?">?</button></div>`;
  }
  if(ui.view==='full')h+=`<div class="wrap full"><div class="scroll"><div><div class="grid">${[0,1,2,3,4,5,6,7,8].map(block).join('')}</div></div></div></div>`;
  else if(ui.view==='one'){const b=sel/9|0;
@@ -236,7 +236,8 @@ const DO={
  block(b){look(+b.dataset.v)},
  pick(b){select(posOf(b.dataset.k,true))},
  jump(b){if(ui.view==='read')ui.view=innerWidth<700?'one':'full';go(b.dataset.id,posOf(b.dataset.k,true));sheet(true)},
- async relink(b){const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
+ linkhelp(){linkHelp()},
+ async relink(b){if($('#dlg').open)$('#dlg').close();const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
   if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else{render();if(r&&!ui.words)toast(shares(S.charts[id]))}},
  drill(b){return drill(b.dataset.v)},
  async zoom(){const k=keyAt(sel),r=await blockChart(ui.chart,+k[1]);if(r)go(r,posOf('p'+k[2],true))},
@@ -382,6 +383,23 @@ async function settleIn(id){
  catch(e){trouble(e.status?Error('Google would not move the folder. You can drag the Netacha folder anywhere in Google Drive yourself, and the app will still find it.'):e)}
 }
 async function findHome(){const h=await drive.home();if(h!==link.home){link.home=h;saveLink();if($('#dlg').open&&$('#where'))savingDlg()}}
+/* A small picture of a whole chart. `lit` squares are shared, `ring` is where the other chart starts from. */
+function mini(lit,ring){let r='';
+ for(let b=0;b<9;b++)for(let i=0;i<9;i++){const n=b*9+i,x=(b%3)*29+(i%3)*9,y=(b/3|0)*29+(i/3|0)*9;
+  r+=`<rect x="${x}" y="${y}" width="8" height="8" rx="1.5" class="${lit(n)?'lit':n===ring?'ring':''}"/>`}
+ return`<svg viewBox="-1 -1 86 86" aria-hidden="true">${r}</svg>`}
+function linkHelp(){
+ const id=ui.chart,x=S.charts[id];if(!x?.parent)return;
+ const{c,k}=x.parent,at=posOf(k,true),b=at/9|0,area=text(c,'p'+k[1])||'that area';
+ const rows=[
+  ['none','Separate','Two independent charts. Changing one never changes the other. This one keeps a copy of whatever is shared now.',()=>false,()=>false],
+  ['goal','Link centre','One square is shared. Change it in either chart and it changes in both. Everything around it belongs to this chart alone.',n=>n===at,n=>n===40],
+  ['block','Link 3×3',`All nine squares are shared${k[0]==='a'?`, so the whole “${area}” 3×3 becomes the centre`:''}. Change any of them in either chart and it changes in both.`,n=>(n/9|0)===b,n=>(n/9|0)===4]];
+ openDlg(`<form data-stay class="kinds" style="--c:${colour(c,k)}"><h2>How this chart connects</h2><p class="mute">Coloured squares are shared: the same text in both charts.</p>
+ ${rows.map(([v,name,say,up,down])=>`<section class="${v===x.link?'now':''}"><h3>${ICONS[v]}${name}${v===x.link?'<small>In use</small>':''}</h3>
+  <div class="pair"><figure>${mini(up,at)}<figcaption>${esc(nameOf(c))}</figcaption></figure><b aria-hidden="true">${v==='none'?'✕':'⇄'}</b><figure>${mini(down,40)}<figcaption>This chart</figcaption></figure></div>
+  <p>${esc(say)}</p>${v===x.link?'':`<button type="button" data-do="relink" data-v="${v}">Use ${name}</button>`}</section>`).join('')}
+ <div class="btns"><button type="button" data-do="closedlg">Done</button></div></form>`);$('#dlg').scrollTop=0}
 function savingDlg(){
  if(!drive.mode)drive.prepare().then(()=>{if(drive.mode&&$('#dlg').open&&$('#where'))savingDlg()},()=>{});
  const on=link.on,when=link.last?new Date(link.last).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
