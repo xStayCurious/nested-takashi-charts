@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose,nestIn,nestGroup,nestChart} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -238,8 +238,20 @@ test('things turn into other things and back without losing anything',()=>{
  const r=intoGroup({c:'life',k:'p6'},{c:'life',k:'a01',f:'w',i:0});assert.equal(r.row,1);const got=getAt({...r,path:[['w',0,1]]});assert.equal(got.t,'Adventure');assert.equal(got.l[0].s[2].x,'japan');valid();
  const snap=JSON.stringify(S);assert.equal(intoGroup({c:'life',k:'a01'},{c:'life',k:'a01',f:'w',i:0}),null);assert.equal(JSON.stringify(S).replace(',"$":1',''),snap);
  // an item back to a square, with its chart
- const it=takeAway({c:'life',k:'a01',path:[['w',0,0]]});plant(it,'life','p6');assert.equal(S.charts[c].parent.k,'p6');assert.equal(S.charts[c].link,'goal');valid();
- const id=toLoose({c:'life',k:'p6'});assert.equal(S.inbox[0].id,id);assert.equal(holders().get(c).loose,id);valid();
+ const it=takeAway({c:'life',k:'a01',path:[['w',0,0]]});plant(it,'life','p6');assert.equal(S.charts[c].parent.k,'p6');assert.equal(S.charts[c].link,'block');assert.equal(cell('life','a60').t,'one');valid();
+ const id=toLoose({c:'life',k:'p6'});assert.equal(S.inbox[0].id,id);assert.equal(S.inbox[0].l[0].s[0].t,'one');valid();
+});
+test('things dropped onto each other nest, and never into themselves',()=>{
+ const P=n=>({c:'life',k:'a21',path:n.map(x=>['l',...x])}),valid=()=>assert.deepEqual(clone(normalise(S)),clone(S));
+ setS(example());put('life','a21',{t:'Books',l:[{t:'Read',s:[{t:'a'},{t:'b',n:'x'},{t:'c'}]},{t:'Later',s:[{t:'d'}]}]});
+ nestIn(P([[0,0]]),P([[0,2]]),'l');let v=cell('life','a21');assert.deepEqual(v.l[0].s.map(i=>i.t),['b','c']);assert.equal(v.l[0].s[1].l[0].s[0].t,'a');
+ nestIn(P([[0,0]]),P([[0,1]]),'l');v=cell('life','a21');assert.deepEqual(v.l[0].s[0].l[0].s,[{t:'a'},{t:'b',n:'x'}]);valid();
+ const was=JSON.stringify(S);assert.equal(intoGroup(P([[0,0]]),{...P([[0,0]]),f:'l',i:0}),null);assert.equal(JSON.stringify(S).replace(',"$":1',''),was);
+ assert.equal(nestGroup({c:'life',k:'a21'},'l',0,1),0);v=cell('life','a21');assert.equal(v.l.length,1);assert.equal(v.l[0].s[1].t,'Read');assert.equal(v.l[0].s[1].l[0].s[0].t,'c');valid();
+ put('life','a22',{t:'P',w:[{s:[{t:'1',h:1},{t:'2'}]}]});nestIn({c:'life',k:'a22',path:[['w',0,0]]},{c:'life',k:'a22',path:[['w',0,1]]},'w');v=cell('life','a22');assert.equal(v.w[0].s[0].h,1);assert.equal(v.w[0].s[0].w[0].s[0].h,1);valid();
+ nestIn({loose:'t1'},{loose:'t2'},'l');assert.equal(S.inbox.length,1);assert.equal(S.inbox[0].l[0].s[0].t,'What did I love doing at twelve?');valid();
+ const x=make(null,'none');x.cells={g:{t:'Music',n:'why',l:[{s:[{t:'z'}]}]},p0:{t:'Piano'},a00:{t:'Scales'}};assert.equal(nestChart(x.id,'life'),null);
+ const y=make(null,'none');y.cells.g={t:'Top'};assert.deepEqual(nestChart(x.id,y.id),[y.id,'p0']);assert.equal(cell(y.id,'a00').t,'Piano');assert.equal(cell(x.id,'a00').t,'Scales');assert.equal(cell(y.id,'p0').n,'why');assert.equal(nestChart(y.id,x.id),null);valid();
 });
 test('random edits on three devices always converge',async()=>{
  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;

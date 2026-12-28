@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,toLoose,tidyLinks,filled} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,nestIn,nestGroup,nestChart,toLoose,tidyLinks,filled} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -160,8 +160,8 @@ function findDeep(){
  if(ok.length<deep.length){deep=ok;ui.page='loose'}
 }
 /* A place as attributes, for a button that goes there. */
-const attrs=p=>[p.loose?`data-loose="${p.loose}"`:`data-id="${p.c}" data-k="${p.k}"`,p.path?.length?`data-path="${p.path.map(s=>s.join('.')).join('/')}"`:'',p.i===undefined?'':`data-n="${p.i}"`].join(' ');
-const placeOf=d=>({...(d.loose?{loose:d.loose}:{c:d.id,k:d.k}),path:(d.path||'').split('/').filter(Boolean).map(s=>{const[f,i,n]=s.split('.');return[f,+i,+n]}),...(d.n===undefined?{}:{f:'w',i:+d.n})});
+const attrs=p=>[p.loose?`data-loose="${p.loose}"`:`data-id="${p.c}" data-k="${p.k}"`,p.path?.length?`data-path="${p.path.map(s=>s.join('.')).join('/')}"`:'',p.i===undefined?'':`data-n="${p.i}" data-f="${p.f||'w'}"`].join(' ');
+const placeOf=d=>({...(d.loose?{loose:d.loose}:{c:d.id,k:d.k}),path:(d.path||'').split('/').filter(Boolean).map(s=>{const[f,i,n]=s.split('.');return[f,+i,+n]}),...(d.n===undefined?{}:{f:d.f||'w',i:+d.n})});
 /* Go to a place: a square, an item, one of its lists or paths (f, i), or a line in that (row). */
 function visit(p){
  const steps=stepsTo(p);$('#toast').hidden=true;document.body.classList.remove('nav');
@@ -180,11 +180,11 @@ const whereOf=e=>{if(e.i!==undefined)return'Path in '+(e.of||'a square');
 const placeRow=(e,t,icon='<span class="dot"></span>')=>`<button class="li" style="${paintOf(e)}" data-do="jump" ${attrs(e)}>${icon}<span>${esc(t||'(no title)')}</span><small>${esc(whereOf(e))}</small></button>`;
 /* What a line in a list holds beyond its text. */
 const itemMarks=(i,at)=>{const asks=ASKS.filter(n=>[...within.item(i,at).values()].some(f=>f.n===n));
- return i.s||i.l||i.w||i.u||S.charts[i.x]||asks.length||i.c?`<em class="has" style="${i.c?`--c:${i.c}`:''}">${i.c?'<span class="dot"></span>':''}${i.s?`<span title="${FEELINGS[i.s]}">${FEEL[i.s]}</span>`:''}${withinMark(asks)}${i.l?`<span title="${count(i.l.length,'list')}">${ICONS.l}${total(i.l)}</span>`:''}${i.w?`<span title="${count(i.w.length,'path')}">${ICONS.w}${i.w.length>1?i.w.length:''}</span>`:''}${S.charts[i.x]?`<span title="Has its own chart">${ICONS.full}</span>`:''}${i.u?`<span title="${count(i.u.length,'link')}">${ICONS.u}</span>`:''}</em>`:''};
+ return i.s||i.l||i.w||i.u||S.charts[i.x]||asks.length||i.c?`<em class="has" style="${i.c?`--c:${i.c}`:''}">${i.c?'<span class="dot"></span>':''}${i.s?`<span title="${FEELINGS[i.s]}">${FEEL[i.s]}</span>`:''}${withinMark(asks)}${i.l?`<button data-do="jump" ${attrs({...at,f:'l',i:0})} aria-label="Open its list, ${count(total(i.l),'item')}">${ICONS.l}${count(total(i.l),'item')}</button>`:''}${i.w?`<button data-do="jump" ${attrs({...at,f:'w',i:0})} aria-label="Open its path">${ICONS.w}${count(total(i.w),'stage')}</button>`:''}${S.charts[i.x]?`<span title="Has its own chart">${ICONS.full}</span>`:''}${i.u?`<span title="${count(i.u.length,'link')}">${ICONS.u}</span>`:''}</em>`:''};
 const linkName=u=>{try{const x=new URL(u);return x.hostname.replace(/^www\./,'')+(x.pathname.length>1?x.pathname.replace(/\/$/,''):'')}catch{return u}};
 const linkList=(v,edit)=>v.u?`<div class="links">${v.u.map((u,n)=>`<span><a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${ICONS.u}<b>${esc(linkName(u))}</b></a>${edit?`<button class="bare" data-do="unlink" data-v="${n}" aria-label="Remove this link" title="Remove this link">${CROSS}</button>`:''}</span>`).join('')}</div>`:'';
 const looseTint=v=>{const h=projectOf(v.p)?.color||PALETTES[S.prefs.palette][0];return`--c:${h};--t:${inkOn(h)}`};
-const looseRow=v=>`<button class="li" style="${looseTint(v)}" data-do="loose" data-id="${v.id}"><span class="dot o"></span><span>${esc(v.t||v.l?.[0].t||v.l?.[0].s[0]?.t||v.w?.[0].t||v.n||'(no title)')}</span>${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${v.n?`<span class="ok" title="Has notes">${NOTE}</span>`:''}${v.l?`<span class="ok" title="List">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span class="ok" title="Path">${ICONS.w}${v.w.length>1?v.w.length:''}</span>`:''}${v.u?`<span class="ok" title="Link">${ICONS.u}</span>`:''}</button>`;
+const looseRow=v=>`<button class="li" style="${looseTint(v)}" data-do="loose" data-drag="loose" data-id="${v.id}"><span class="dot o"></span><span>${esc(v.t||v.l?.[0].t||v.l?.[0].s[0]?.t||v.w?.[0].t||v.n||'(no title)')}</span>${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${v.n?`<span class="ok" title="Has notes">${NOTE}</span>`:''}${v.l?`<span class="ok" title="List">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span class="ok" title="Path">${ICONS.w}${v.w.length>1?v.w.length:''}</span>`:''}${v.u?`<span class="ok" title="Link">${ICONS.u}</span>`:''}</button>`;
 const KINDS=[['t','Thought','What’s on your mind?'],['l','List','Name the list'],['w','Path','Name the path']];
 const adder=p=>`<form id="addthought" data-p="${p}"><div class="seg">${KINDS.map(([v,l])=>`<button type="button" data-do="newkind" data-v="${v}" aria-pressed="${newKind===v}">${l}</button>`).join('')}</div>
  <div class="thought"><input id="newthought" aria-label="New ${KINDS.find(k=>k[0]===newKind)[1].toLowerCase()}" placeholder="${KINDS.find(k=>k[0]===newKind)[2]}" maxlength="400"><button class="main">Add</button></div></form>`;
@@ -343,7 +343,7 @@ const wayName=(p,i,f=ui.kind)=>p.t||`${KIND[f]} ${i+1}`;
 function drawItems(){
  const c=ui.chart,k=keyAt(sel),v=cur(),w=ui.kind==='w',list=rowsNow(),here=w?hereIn(list):-1,word=w?'stage':'item',ways=waysNow(),kind=KIND[ui.kind].toLowerCase(),inner=loose||deep.length,here0=curPlace();
  return topBack('closeitems',inner?v.t||'Back':nameOf(c))+climb()+`<div class="items ${w?'path':''}" style="${tint(v)}"><div class="head"><div><h1>${esc(v.t||(inner?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}${v[f]?.length>1?'s':''}</button>`).join('')}</div>`:''}</div>
- ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${p.s.length}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
+ ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-drag="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${p.s.length}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
  <input id="wayname" maxlength="100" aria-label="Name of this ${kind}" placeholder="Name this ${kind}" value="${esc(ways[way].t||'')}">${w?feelRow('wayfeel',ways[way].f,'this path'):''}`:''}
  <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':list.length?count(list.length,'item'):'Anything that belongs here, as many as you like.'}</p>
  <ol id="rows">${list.map((i,n)=>`<li data-n="${n}" class="${w&&n<here?'past':w&&n===here?'here':''}">
@@ -353,7 +353,7 @@ function drawItems(){
   ${!w&&ways.length>1?`<button class="bare tool" data-do="itemmove" data-v="${n}" aria-label="Move ${esc(i.t||word)} to another list" title="Move to another list">${HOP}</button>`:''}
   <button class="bare tool" data-do="itemdel" data-v="${n}" aria-label="Remove ${esc(i.t||word)}" title="Remove">${CROSS}</button>
   <button class="bare tool" data-do="itemopen" data-v="${n}" aria-label="Open ${esc(i.t||word)}" title="Open">${OPEN}</button>
-  <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys" title="Drag to move">${GRIP}</button></li>`).join('')}</ol>
+  <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys. Right arrow puts it inside the one above" title="Drag to move, or onto another to put it inside">${GRIP}</button></li>`).join('')}</ol>
  <form id="additem" data-stay><input id="newitem" maxlength="400" enterkeyhint="done" aria-label="New ${word}" placeholder="${w?list.length?'Next stage':'Where it starts':'Add an item'}" value="${esc(draft)}"><button class="main">Add</button></form>
  ${ways.length?`<div class="btns"><button data-do="turn" class="add">${ICONS.turn}Turn into…</button><button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
 }
@@ -366,7 +366,7 @@ function setWays(w,tag){mark(tag&&tag+curTag());setCur({...cur(),[ui.kind]:w});s
 function newWay(){const w=waysNow(),name=KIND[ui.kind]+' ';let n=w.length+1;while(w.some(p=>p.t===name+n))n++;
  setWays([...w,{t:name+n,s:[]}]);way=w.length;draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
 /* Send one item to the end of another list, such as from To read to Read. */
-function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[x]=w[way].s.splice(n,1);w[to].s.push(x);const name=wayName(w[to],to),was=w[way];
+function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[{h,...x}]=w[way].s.splice(n,1);w[to].s.push(x);const name=wayName(w[to],to),was=w[way];
  setWays(w.filter(p=>p.t||p.s.length));way=Math.max(0,waysNow().findIndex(p=>p.t===was.t&&p.s.length===was.s.length));$('#main').classList.add('still');drawMain();toast(`Moved to “${name}”.`,true)}
 function openItems(f,n=0){way=n;ui.kind=f;ui.page='items';draft='';sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
 function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));setRows(l);return true}
@@ -382,7 +382,7 @@ function drawMain(){
 }
 function drawTree(){
  const tree=(x,d)=>{const ks=[...kids(x.id),...all().filter(y=>held.get(y.id)?.c===x.id)],shut=ui.folded.includes(x.id);
-  return`<div class="row ${ui.page==='chart'&&ui.chart===x.id?'on':''}" style="padding-left:${Math.min(d,7)*13}px">${ks.length?`<button class="tw" data-do="fold" data-id="${x.id}" aria-label="${shut?'Expand':'Collapse'}" aria-expanded="${!shut}">${shut?'▸':'▾'}</button>`:'<span class="tw"></span>'}<button class="go" data-do="go" data-id="${x.id}"><span class="dot" style="--c:${x.parent?colour(x.parent.c,x.parent.k):colour(x.id,'g')}"></span><span>${esc(nameOf(x.id))}</span></button></div>`+(shut?'':ks.map(k=>tree(k,d+1)).join(''))};
+  return`<div class="row ${ui.page==='chart'&&ui.chart===x.id?'on':''}" style="padding-left:${Math.min(d,7)*13}px">${ks.length?`<button class="tw" data-do="fold" data-id="${x.id}" aria-label="${shut?'Expand':'Collapse'}" aria-expanded="${!shut}">${shut?'▸':'▾'}</button>`:'<span class="tw"></span>'}<button class="go" data-do="go" ${isTop(x)&&!held.has(x.id)?'data-drag="chart"':''} data-id="${x.id}"><span class="dot" style="--c:${x.parent?colour(x.parent.c,x.parent.k):colour(x.id,'g')}"></span><span>${esc(nameOf(x.id))}</span></button></div>`+(shut?'':ks.map(k=>tree(k,d+1)).join(''))};
  $('#tree').innerHTML=all().filter(x=>isTop(x)&&!x.p).map(x=>tree(x,0)).join('');
  $('#projects').innerHTML=S.projects.map(p=>{const mine=all().filter(x=>isTop(x)&&x.p===p.id),n=S.inbox.filter(v=>v.p===p.id).length,shut=ui.folded.includes(p.id);
   return`<div class="row ${ui.page==='project'&&project===p.id?'on':''}">${mine.length?`<button class="tw" data-do="fold" data-id="${p.id}" aria-label="${shut?'Expand':'Collapse'}" aria-expanded="${!shut}">${shut?'▸':'▾'}</button>`:'<span class="tw"></span>'}<button class="go" data-do="project" data-id="${p.id}"><span class="pdot" style="--c:${p.color}"></span><span>${esc(p.name||'Untitled project')}</span><small>${n||''}</small></button></div>`+(shut?'':mine.map(x=>tree(x,1)).join(''))}).join('');
@@ -467,7 +467,7 @@ function refresh(){
 
 /* ---------- Actions ---------- */
 let toastT;
-function toast(msg,undo,open){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${open?`<button data-do="go" data-id="${open}">Open</button>`:''}${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo||msg.length>60?10000:4500)}
+function toast(msg,undo,open){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${open?`<button ${typeof open==='string'?`data-do="go" data-id="${open}"`:`data-do="jump" ${attrs(open)}`}>Open</button>`:''}${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo||msg.length>60?10000:4500)}
 function ask(title,body,buttons){return new Promise(done=>{const d=$('#dlg');if(d.open)d.close()
  d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="btns">${buttons.map(([v,l,c])=>`<button value="${v}" class="${c||''}">${l}</button>`).join('')}</div></form>`;
  d.returnValue='';let answered=false;const end=v=>{if(!answered){answered=true;done(v)}};
@@ -606,7 +606,7 @@ const DO={
   for(const v of S.inbox)if(v.h===id)delete v.h;eachPlace(v=>eachItem(v,i=>{if(i.z===id)delete i.z}));
   if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
  move(){if(ui.view==='one'&&keyAt(sel)[0]==='p'&&(sel/9|0)!==4)look(4);moving=sel;sheet(false);toast('Now tap the square to swap with or put this one inside.')},
- pickswap(){doSwap()},pickin(){doInside()},
+ pickswap(){doSwap()},pickin(){doInside()},picked(b){settleDrop(carry.to.pick[+b.dataset.v][3])},
  download(){const a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(zip(toFiles().values()));
   a.download=`netacha-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
  add(){bring(false)},replace(){bring(true)},
@@ -819,21 +819,92 @@ document.addEventListener('change',async e=>{const t=e.target;
 document.addEventListener('paste',e=>{ // a pasted list becomes one item per line
  if(e.target.id!=='newitem')return;const l=e.clipboardData.getData('text/plain').split(/\r?\n/).filter(x=>x.trim());
  if(l.length>1){e.preventDefault();addRows(l.map(x=>x.replace(/^\s*(?:[-*•+]|\d+[.)])\s+(?:\[[ x]\]\s+)?/i,'')))}});
-/* Drag rows by their handle. Pointer events, because touch screens have no native dragging. */
-let row=null;
-document.addEventListener('pointerdown',e=>{const g=e.target.closest?.('.grip');if(!g||e.button)return;
- const li=g.closest('li');row={li,from:+li.dataset.n,id:e.pointerId};g.setPointerCapture(e.pointerId);li.classList.add('drag');e.preventDefault();g.focus({preventScroll:true})});
-document.addEventListener('pointermove',e=>{if(!row||e.pointerId!==row.id)return;
- const{li}=row,m=$('#main').getBoundingClientRect(),y=e.clientY;
- if(y<m.top+60)$('#main').scrollTop-=10;else if(y>m.bottom-60)$('#main').scrollTop+=10;
- const next=[...li.parentNode.children].find(o=>{if(o===li)return false;const r=o.getBoundingClientRect();return y<r.top+r.height/2});
- if((next||null)!==li.nextElementSibling)li.parentNode.insertBefore(li,next||null)});
-for(const n of['pointerup','pointercancel'])document.addEventListener(n,e=>{if(!row||e.pointerId!==row.id)return;
- const{li,from}=row,to=[...li.parentNode.children].indexOf(li);row=null;li.classList.remove('drag');if(n==='pointercancel'||!moveRow(from,to))drawMain()});
+/* ---------- Dragging things into things ----------
+   Rows go by their handle at once. List tabs, loose items and charts in the menu go with a mouse, or after a short hold on a touch screen.
+   Over the edge of a row a line shows where it will land; over the middle it goes inside. A label says which before letting go. */
+let carry=null;
+const short=t=>{t=(t||'').trim()||'Untitled';return`“${t.length>28?t.slice(0,27)+'…':t}”`};
+/* What letting go here would do: {el, cls, say, run}, or null for nothing. */
+function landing(d,x,y){
+ const e=document.elementFromPoint(x,y),li=e?.closest?.('#rows li'),tab=e?.closest?.('[data-do=way]'),inn='into';if(!e)return null;
+ if(d.kind==='row'){
+  const here=curPlace(),from={...here,path:[...here.path,[ui.kind,way,d.n]]},name=rowsNow()[d.n]?.t;
+  if(li){const n=+li.dataset.n,r=li.getBoundingClientRect(),at=(y-r.top)/r.height;if(n===d.n)return null;
+   if(at>.28&&at<.72){const to={...here,path:[...here.path,[ui.kind,way,n]]},t=rowsNow()[n].t;const one=KIND[ui.kind].toLowerCase(),has=rowsNow()[n][ui.kind];
+    return{el:li,cls:inn,say:'Put inside or swap',pick:[
+     [INTO,'Put inside '+short(t),has?`Goes at the end of its ${one}`:`Makes it a ${one} of its own`,()=>nested(()=>nestIn(from,to,ui.kind),name,t)],
+     [SWAP,'Swap places','',()=>{const l=[...rowsNow()];[l[d.n],l[n]]=[l[n],l[d.n]];setRows(l);toast('Swapped.',true)}]]}}
+   const to=n+(at>.5?1:0)-(d.n<n?1:0);return to===d.n?null:{el:li,cls:at>.5?'after':'before',say:'Move here',run:()=>{moveRow(d.n,to);return to}}}
+  if(tab&&+tab.dataset.v!==way){const v=+tab.dataset.v;return{el:tab,cls:inn,say:'Move to '+short(wayName(waysNow()[v],v)),run:()=>hop(d.n,v)}}
+  const back=e.closest('.backto');if(back&&deep.length){const[f,i]=deep.at(-1).at,to={...here,path:here.path.slice(0,-1),f,i},t=cur().t;
+   return{el:back,cls:inn,say:'Take out of '+short(t),run:()=>{if(turnTo(()=>intoGroup(from,to))){render();toast(`${short(name)} is out of ${short(t)}.`,true)}}}}
+  return null}
+ if(d.kind==='way'){
+  const at=curPlace(),f=ui.kind,g=waysNow(),name=wayName(g[d.n],d.n),go=(j,m,t)=>()=>{const n=turnTo(()=>[nestGroup(at,f,d.n,j,m,name)])[0];way=n;render();toast(`${short(name)} is now inside ${short(t)}.`,true)};
+  if(tab&&+tab.dataset.v!==d.n){const v=+tab.dataset.v,t=wayName(g[v],v);return{el:tab,cls:inn,say:'Put inside '+short(t),run:go(v,undefined,t)}}
+  if(li&&d.n!==way){const n=+li.dataset.n,t=rowsNow()[n].t;return{el:li,cls:inn,say:'Put inside '+short(t),run:go(way,n,t)}}
+  return null}
+ if(d.kind==='loose'){const q=e.closest('[data-drag=loose]');if(!q||q.dataset.id===d.id)return null;const t=q.children[1].textContent;
+  return{el:q,cls:inn,say:'Put inside '+short(t),run:()=>nested(()=>nestIn({loose:d.id},{loose:q.dataset.id},'l'),d.name,t)}}
+ const q=e.closest('#side [data-do=go],#side [data-do=project]');if(!q||q.dataset.id===d.id)return null;const id=q.dataset.id;
+ if(q.dataset.do==='project')return S.charts[d.id].p===id?null:{el:q,cls:inn,say:'Put in '+short(projectOf(id).name),run:()=>{setProject(d.id,id);toast(`Now in ${short(projectOf(id).name)}.`,true)}};
+ if(above(id).has(d.id))return null;
+ const t=nameOf(id),full=!EIGHT.some(i=>isFree(id,'p'+i));
+ return{el:q,cls:full?'':inn,say:full?`${short(t)} is full`:'Put inside '+short(t),run:full?()=>toast(`${short(t)} has no free area. Clear one of its eight first.`):()=>{if(turnTo(()=>nestChart(d.id,id))){render();toast(`${short(d.name)} is now inside ${short(t)}.`,true,id)}}}
+}
+function nested(fn,name,t){const hit=turnTo(fn);if(!hit)return;const{f,i,row,...to}=hit;render();toast(`${short(name)} is now inside ${short(t)}.`,true,to)}
+function pickUp(){
+ const{el,x,y}=carry,r=el.getBoundingClientRect(),g=el.cloneNode(true),b=document.createElement('div');
+ for(const q of g.querySelectorAll('[id]'))q.removeAttribute('id');
+ [...el.querySelectorAll('textarea')].forEach((t,n)=>{const c=document.createElement('p');c.textContent=t.value;g.querySelectorAll('textarea')[0].replaceWith(c)});
+ b.className='carried';b.setAttribute('aria-hidden','true');b.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;${el.closest('[style*="--c"]')?.getAttribute('style')?.match(/--[ct]:[^;]+/g)?.join(';')||''}`;
+ b.append(g,document.createElement('small'));document.body.append(b);
+ Object.assign(carry,{on:true,g:b,r});el.classList.add('left');document.body.classList.add('lifting');$('#toast').hidden=true;document.activeElement?.blur?.();
+ requestAnimationFrame(()=>b.classList.add('up'));carryTo(x,y);
+ const roll=()=>{if(!carry?.on||carry.wait)return;const box=carry.kind==='chart'?$('#side'):$('#main'),m=box.getBoundingClientRect(),q=carry.at[1],step=q<m.top+50?-7:q>m.bottom-50?7:0;
+  if(step&&carry.moved){const was=box.scrollTop;box.scrollTop+=step;if(box.scrollTop!==was)carryTo(...carry.at)}requestAnimationFrame(roll)};requestAnimationFrame(roll);
+}
+function carryTo(x,y){
+ const d=carry;d.at=[x,y];d.g.style.translate=`${d.kind==='row'||d.r.width>innerWidth*.6?0:x-d.x}px ${y-d.y}px`;
+ const l=landing(d,x,y);d.to?.el.classList.remove('into','before','after');d.to=l;if(l?.cls)l.el.classList.add(l.cls);
+ const s=d.g.lastChild;s.textContent=l?.say||'';s.hidden=!l}
+function putDown(ok){
+ const d=carry;if(!d)return;
+ if(ok&&d.on&&d.to?.pick&&d.el.isConnected){ // more than one thing could be meant: ask, holding it there
+  const t=d.to.el.getBoundingClientRect();quiet=performance.now();d.wait=true;d.g.lastChild.hidden=true;d.g.style.translate=`0 ${t.top+t.height/2-d.r.top-d.r.height/2}px`;d.g.classList.add('rest');
+  return choose(t,d.to.pick.map(([icon,l,s],n)=>`<button data-do="picked" data-v="${n}">${icon}<span>${esc(l)}${s?`<small>${s}</small>`:''}</span></button>`).join(''))}
+ settleDrop(ok&&d.to?.run)}
+function settleDrop(run){
+ const d=carry;clearTimeout(d.timer);carry=null;if(!d.on)return;if(!d.el.isConnected)run=null;
+ $('#pick')?.remove();quiet=performance.now();document.body.classList.remove('lifting');d.el.classList.remove('left');d.to?.el.classList.remove('into','before','after');
+ const g=d.g,from=g.style.translate,end=(to,o)=>glide(g,[{translate:from,scale:1,opacity:1},{translate:to,...o}],240).then(()=>g.remove());g.lastChild.remove();
+ if(!run)return void end('0 0',{scale:1,opacity:1});
+ const l=d.to,t=l.el.getBoundingClientRect(),landed=run();
+ if(l.cls==='into')end(`${t.left+t.width/2-d.r.left-d.r.width/2}px ${t.top+t.height/2-d.r.top-d.r.height/2}px`,{scale:.15,opacity:0});
+ else{const n=$(`#rows li[data-n="${landed}"]`)?.getBoundingClientRect();if(n)end(`0 ${n.top-d.r.top}px`,{scale:1,opacity:.4});else g.remove()}
+}
+document.addEventListener('pointerdown',e=>{
+ if(carry?.wait&&!e.target.closest('#pick')){putDown(false);return}
+ if(carry||lift||e.button||!e.isPrimary)return;
+ const grip=e.target.closest?.('.grip'),el=grip?grip.closest('li'):e.target.closest?.('[data-drag]');if(!el)return;
+ carry={el,id0:e.pointerId,x:e.clientX,y:e.clientY,at:[e.clientX,e.clientY],touch:e.pointerType!=='mouse',...(grip?{kind:'row',n:+el.dataset.n}:{kind:el.dataset.drag,n:+el.dataset.v,id:el.dataset.id,name:el.dataset.drag==='chart'?nameOf(el.dataset.id):el.children[1]?.textContent})};
+ if(grip){e.preventDefault();grip.focus({preventScroll:true});carry.grip=true}
+ else if(carry.touch)carry.timer=setTimeout(()=>{if(carry&&!carry.on){pickUp();navigator.vibrate?.(12)}},320)});
+document.addEventListener('pointermove',e=>{const d=carry;if(!d||d.wait||e.pointerId!==d.id0)return;
+ if(!d.on){const far=Math.hypot(e.clientX-d.x,e.clientY-d.y);
+  if(d.touch&&!d.grip){if(far>10){clearTimeout(d.timer);carry=null}return} // moving first means scrolling
+  if(far<5)return;pickUp()}
+ d.moved=true;carryTo(e.clientX,e.clientY)});
+document.addEventListener('pointerup',e=>{if(carry&&!carry.wait&&e.pointerId===carry.id0)putDown(true)});
+document.addEventListener('pointercancel',e=>{if(carry&&!carry.wait&&e.pointerId===carry.id0)putDown(false)});
+document.addEventListener('touchmove',e=>{if(carry?.on)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(carry?.touch&&e.target.closest('[data-drag]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{
  if(e.target.id==='wayname'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#newitem').focus();return}
+ if(e.key==='Escape'&&carry?.on)return putDown(false);
  const grip=e.target.dataset?.grip,rowBox=e.target.dataset?.item;
  if(grip!==undefined&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const to=+grip+(e.key==='ArrowUp'?-1:1);if(moveRow(+grip,to))$(`[data-grip="${to}"]`).focus();return}
+ if(grip>0&&e.key==='ArrowRight'){e.preventDefault();const h=curPlace(),at=n=>({...h,path:[...h.path,[ui.kind,way,n]]}),l=rowsNow();nested(()=>nestIn(at(+grip),at(grip-1),ui.kind),l[grip].t,l[grip-1].t);$(`[data-grip="${grip-1}"]`)?.focus();return}
  if(rowBox==='t'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();const n=$('#i'+(+e.target.id.slice(1)+1));(n||$('#newitem')).focus();return}
  const a=document.activeElement,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
  if(e.target.id==='find'&&!e.isComposing){
@@ -909,11 +980,12 @@ function drop(){
  if(!o.room)return void(o.swap?doSwap():doMove()); // an empty square: nothing to choose
  const t=sqAt(to).getBoundingClientRect(),name=text(ui.chart,keyAt(to)).trim(),{r,g}=lift;
  g.classList.add('rest');shift(t.left+t.width/2-r.left-r.width/2,t.top+t.height/2-r.top-r.height/2);
- const p=document.createElement('div');p.id='pick';p.setAttribute('role','dialog');p.setAttribute('aria-label','Swap or put inside');
  const hint=o.room.full?'All eight squares in it are taken':o.room.make?'Makes it a chart of its own':'Goes in its next free square';
- p.innerHTML=(o.swap?`<button data-do="pickswap">${SWAP}<span>Swap places</span></button>`:'')+
-  `<button data-do="pickin" ${o.room.full?'disabled':''}>${INTO}<span>Put inside “${esc(name.length>28?name.slice(0,27)+'…':name)}”<small>${hint}</small></span></button>`;
- document.body.append(p);
+ choose(t,(o.swap?`<button data-do="pickswap">${SWAP}<span>Swap places</span></button>`:'')+
+  `<button data-do="pickin" ${o.room.full?'disabled':''}>${INTO}<span>Put inside “${esc(name.length>28?name.slice(0,27)+'…':name)}”<small>${hint}</small></span></button>`)}
+/* The small menu that asks what a drop should do, beside where it was dropped. */
+function choose(t,html){
+ const p=document.createElement('div');p.id='pick';p.setAttribute('role','dialog');p.setAttribute('aria-label','Swap or put inside');p.innerHTML=html;document.body.append(p);
  const w=p.offsetWidth,h=p.offsetHeight,m=10,below=t.bottom+m+h<innerHeight-m;
  p.style.left=Math.max(m,Math.min(innerWidth-w-m,t.left+t.width/2-w/2))+'px';p.style.top=(below?t.bottom+m:Math.max(m,t.top-h-m))+'px';
  p.style.transformOrigin=below?'50% 0':'50% 100%';
