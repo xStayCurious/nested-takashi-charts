@@ -1,0 +1,6 @@
+{
+  // Cloudflare serves the public folder as is. There is no build step and no server code.
+  "name": "nested-harada-charts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}

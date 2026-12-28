@@ -1,13 +1,13 @@
-# nested-takashi-charts
+# Nested Harada charts
 
-A nested Harada Method (Takashi Harada) 64-square chart for outlining life direction and long-term goals.
+Outline your life direction and long-term goals on a 64-square Harada chart (the Takashi Harada method), and open any square as a chart of its own.
 
-Open `index.html` in a browser. There is no build step, and data stays in that browser's local storage.
-Use **Back up or restore** to move it elsewhere.
+It is a static web app that works offline and can be installed on a phone or computer. Charts are saved in the browser and, if you choose, as Markdown files in your own Google Drive or a local folder. There is no server or database.
+
+- [Put it online and turn on Google Drive](docs/setup.md)
+- [The Markdown format](docs/markdown-format.md)
 
 ## Opening a square as its own chart
-
-Any square except the centre can become a new chart. How it ties to its parent is optional and can be changed later:
 
 | Link | What is shared with the parent |
 | --- | --- |
@@ -15,12 +15,18 @@ Any square except the centre can become a new chart. How it ties to its parent i
 | Link centre | The square you opened is the new chart's centre. |
 | Link 3×3 | The whole 3×3 becomes the new chart's centre 3×3. |
 
-Linked squares are stored once, in the parent, so there is nothing to sync.
 Linking an outer square's 3×3 centres the new chart on that 3×3's pillar, and the square you chose gets eight squares of its own.
 
-## Code notes
+## Code
 
-- Squares are keyed `g` (goal), `p0`-`p7` (pillars) and `a00`-`a77` (pillar, then square).
-- `addr()` follows links to where a square is stored.
-- `store` is the only code that touches storage. Replace it to use a server.
-- `normalise()` validates saved and imported data.
+Plain JavaScript modules in `public/`, with no dependencies or build step.
+
+| File | Job |
+| --- | --- |
+| `model.js` | Charts, squares and links. A linked square is stored once, in the parent |
+| `markdown.js` | Reads and writes the files |
+| `sync.js` | Three-way merge between the app and a set of files |
+| `drive.js`, `folder.js` | Where the files live. A new home needs `list`, `read`, `write` and `remove` |
+| `app.js` | The interface |
+
+`npm start` runs it and `npm test` tests the model, format and syncing.

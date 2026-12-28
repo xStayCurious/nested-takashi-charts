@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nested Harada charts</title>
+<meta name="description" content="Outline your life direction and long-term goals on a 64-square Harada chart, and open any square as a chart of its own.">
+<meta name="theme-color" content="#cf3420">
+<link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side" aria-label="Charts"></aside>
+  <main id="main"><noscript>This app needs JavaScript. See <a href="about.html">About and privacy</a>.</noscript></main>
+  <aside id="panel" aria-label="Selected square"></aside>
+</div>
+<div id="shade" data-do="nav"></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

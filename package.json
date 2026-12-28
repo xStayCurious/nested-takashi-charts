@@ -1,0 +1,9 @@
+{
+  "name": "nested-harada-charts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx wrangler dev",
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,416 @@
+// The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under} from './model.js';
+import {toFiles,parseFile} from './markdown.js';
+import {runSync,reconcile} from './sync.js';
+import {zip,unzip} from './zip.js';
+import * as drive from './drive.js';
+import * as folder from './folder.js';
+
+/* ---------- This browser's copy: always kept, so the app works offline ---------- */
+const DATA='harada.data',VIEW='harada.view',LINK='harada.sync';
+const store={
+ load(k){return localStorage.getItem(k)},
+ save(k,v){localStorage.setItem(k,v)}};
+let saveOk=true,notice='';
+try{
+ const raw=store.load(DATA);
+ if(raw){try{setS(normalise(JSON.parse(raw)))}catch{store.save(DATA+'.unreadable',raw);notice='Saved data could not be read. A copy was kept in this browser.'}}
+}catch{saveOk=false}
+if(!S)setS(example());
+let ui={chart:'',view:innerWidth<700?'one':'full',page:'chart',folded:[],hz:''};
+try{const u=JSON.parse(store.load(VIEW)||'{}');
+ if(typeof u.chart==='string')ui.chart=u.chart;
+ if(['full','one','out'].includes(u.view))ui.view=u.view;
+ if(Array.isArray(u.folded))ui.folded=u.folded}catch{}
+let sel=40,wantLink=S.prefs.linkDefault,query='';
+const keep=()=>{try{store.save(DATA,JSON.stringify(S));saveOk=true}catch{saveOk=false}};
+const save=()=>{keep();soon()};
+const saveUi=()=>{try{store.save(VIEW,JSON.stringify({chart:ui.chart,view:ui.view,folded:ui.folded}))}catch{}};
+addEventListener('storage',e=>{if(e.key===DATA&&e.newValue)try{setS(normalise(JSON.parse(e.newValue)));refresh()}catch{}});
+
+/* ---------- Undo ---------- */
+let past=[],future=[],lastTag='',lastAt=0;
+function mark(tag=''){
+ const now=Date.now();
+ if(!tag||tag!==lastTag||now-lastAt>2500){past.push(JSON.stringify(S));if(past.length>80)past.shift();future=[]}
+ lastTag=tag;lastAt=now;
+}
+function step(from,to){if(!from.length)return;to.push(JSON.stringify(S));setS(JSON.parse(from.pop()));lastTag='';save();render()}
+
+/* Run an async change as one undo step, putting everything back if cancelled. */
+async function attempt(fn){
+ const snap=JSON.stringify(S),r=await fn();
+ if(r){past.push(snap);future=[];lastTag='';save()}else setS(JSON.parse(snap));
+ return r;
+}
+/* ---------- Drawing helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt()+';');
+const inkOn=h=>{const[r,g,b]=[1,3,5].map(i=>{const v=parseInt(h.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b>.2?'#1d1a22':'#ffffff'};
+const colour=(c,k)=>cell(c,k).c||(k==='g'?GOAL:k[0]==='p'?PALETTES[S.prefs.palette][k[1]]:colour(c,'p'+k[1]));
+const paint=(c,k)=>{const h=colour(c,k);return`--c:${h};--t:${inkOn(h)}`};
+const NEST='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1"/><path d="M4.3 1v10M7.7 1v10M1 4.3h10M1 7.7h10" stroke-width=".9"/></svg>';
+const term=k=>S.prefs.terms[k[0]];
+const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do="${act}" data-v="${v}" aria-pressed="${v===on}">${l}</button>`).join('')}</div>`;
+
+function square(pos){
+ const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length;
+ const cls=['sq',k[0],(v.t||'').length>24&&'long',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
+ return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" draggable="${k!=='g'}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':''))}"><span>${esc(v.t||'')}</span>${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}</div>`;
+}
+const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).join('')}</div>`;
+
+function drawChart(){
+ const c=ui.chart,x=S.charts[c],trail=[];
+ for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
+ let h=`<div class="top"><button id="menu" data-do="nav">Charts</button><nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
+ <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
+ <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline']],ui.view)}</div>`;
+ if(x.parent){
+  const from=text(x.parent.c,x.parent.k)||'an empty square';
+  const say={none:`Separate from “${esc(from)}”. Edits stay here.`,goal:`The centre square is shared with “${esc(from)}”.`,block:`The centre 3×3 is shared with “${esc(from)}” in the parent. Edit either one.`}[x.link];
+  h+=`<div class="link"><span>${say}</span>${seg('relink',[['none','Separate'],['goal','Link centre'],['block','Link 3×3']],x.link)}</div>`;
+ }
+ if(ui.view==='full')h+=`<div class="wrap full"><div class="scroll"><div><div class="grid">${[0,1,2,3,4,5,6,7,8].map(block).join('')}</div></div></div></div>`;
+ else if(ui.view==='one'){const b=sel/9|0;
+  h+=`<div class="wrap one">${block(b)}</div><div class="map" aria-label="Choose a 3×3">${[0,1,2,3,4,5,6,7,8].map(i=>{const k=i===4?'g':'p'+ringOf(i);return`<button data-do="block" data-v="${i}" aria-pressed="${i===b}" style="${paint(c,k)}">${esc(i===4?'Centre':text(c,k)||term(k)+' '+(ringOf(i)+1))}</button>`}).join('')}</div>`}
+ else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
+  h+=`<div class="out">${EIGHT.map(i=>`<section>${li('p'+i,'hd')}${EIGHT.map(j=>li('a'+i+j)).join('')}</section>`).join('')}<button data-do="copyout">Copy outline</button></div>`}
+ return h;
+}
+const bar=t=>`<div class="top"><button id="menu" data-do="nav">Charts</button><span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
+function drawThoughts(){
+ return bar('Loose thoughts')+`<div class="out"><p class="mute">Catch ideas before you know where they belong. Select an empty square in any chart to place one there.</p>
+ <form id="addthought" class="thought"><input id="newthought" aria-label="New thought" placeholder="What’s on your mind?" maxlength="400"><button class="main">Add</button></form>
+ ${S.inbox.map(t=>`<div class="thought"><input id="t-${t.id}" data-thought="${t.id}" aria-label="Thought" maxlength="400" value="${esc(t.t)}"><button data-do="t2chart" data-id="${t.id}">Start a chart</button><button class="bare" data-do="tdel" data-id="${t.id}">Remove</button></div>`).join('')||'<p style="padding:20px 0">Nothing waiting.</p>'}</div>`;
+}
+function matches(test){
+ const r=[];
+ for(const x of all())for(const[k,v]of Object.entries(x.cells))if(same(addr(x.id,k),[x.id,k])&&test(v))r.push([x.id,k,v]);
+ return r;
+}
+function drawList(){
+ const q=query.trim().toLowerCase(),hz=S.horizons.find(h=>h.id===ui.hz);
+ const r=ui.page==='search'?(q?matches(v=>((v.t||'')+' '+(v.n||'')).toLowerCase().includes(q)):[]):matches(v=>v.h===ui.hz);
+ return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(notes only)')}</span><small>${esc(k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c))}</small></button>`).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
+}
+function drawMain(){
+ const m=$('#main'),keep=m.contains(document.activeElement)&&document.activeElement.classList.contains('sq');
+ m.innerHTML=(saveOk?'':'<p class="link">This browser is blocking storage, so changes will be lost when you close the page. Download them from Files and backup to keep them.</p>')+
+  (ui.page==='chart'?drawChart():ui.page==='inbox'?drawThoughts():drawList());
+ if(keep)m.querySelector(`[data-pos="${sel}"]`)?.focus({preventScroll:true});
+}
+function drawTree(){
+ const tree=(x,d)=>{const ks=kids(x.id),shut=ui.folded.includes(x.id);
+  return`<div class="row ${ui.page==='chart'&&ui.chart===x.id?'on':''}" style="padding-left:${Math.min(d,7)*13}px">${ks.length?`<button class="tw" data-do="fold" data-id="${x.id}" aria-label="${shut?'Expand':'Collapse'}" aria-expanded="${!shut}">${shut?'▸':'▾'}</button>`:'<span class="tw"></span>'}<button class="go" data-do="go" data-id="${x.id}"><span class="dot" style="--c:${x.parent?colour(x.parent.c,x.parent.k):colour(x.id,'g')}"></span><span>${esc(nameOf(x.id))}</span></button></div>`+(shut?'':ks.map(k=>tree(k,d+1)).join(''))};
+ $('#tree').innerHTML=all().filter(x=>!x.parent).map(x=>tree(x,0)).join('');
+ $('#nav').innerHTML=`<div class="row ${ui.page==='inbox'?'on':''}"><button class="go" style="padding-left:10px" data-do="page" data-v="inbox"><span class="dot o"></span><span>Loose thoughts</span><small>${S.inbox.length||''}</small></button></div>`;
+ $('#hz').innerHTML=S.horizons.map(h=>`<div class="row ${ui.page==='hz'&&ui.hz===h.id?'on':''}"><button class="go" style="padding-left:10px" data-do="hz" data-id="${h.id}"><span class="dot o" style="--c:${h.color}"></span><span>${esc(h.name)}</span><small>${matches(v=>v.h===h.id).length||''}</small></button></div>`).join('');
+}
+function preview(k,on){
+ const c=ui.chart,i=+k[1],hue=on?colour(c,'p'+i):colour(c,k);let r='';
+ for(let y=0;y<9;y++)for(let x=0;x<9;x++){
+  const mid=x>2&&x<6&&y>2&&y<6,core=x===4&&y===4,b=(y/3|0)*3+(x/3|0),n=(y%3)*3+x%3;
+  const mineMid=on&&k[0]==='a'&&mid&&n===RING[k[2]],mineOut=on&&k[0]==='a'&&b===RING[k[2]];
+  const f=core||(on&&mid)?hue:'var(--line)';
+  r+=`<rect x="${x*9+(x/3|0)*2}" y="${y*9+(y/3|0)*2}" width="8" height="8" rx="1" fill="${f}" ${on&&mid&&!core&&!mineMid?'opacity=".55"':''} ${mineOut||mineMid?'stroke="var(--ink)" stroke-width="1.4"':''}/>`;
+ }
+ return`<svg viewBox="-1 -1 87 87" aria-hidden="true">${r}</svg>`;
+}
+function drawPanel(){
+ const p=$('#panel');
+ p.hidden=ui.page!=='chart';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
+ if(p.hidden)return;
+ const c=ui.chart,k=keyAt(sel),v=cell(c,k),list=chartsAt(c,k),x=S.charts[c];
+ const where=k==='g'?'Centre of this chart':k[0]==='p'?`${term(k)} ${+k[1]+1} of 8`:`${term(k)} in ${text(c,'p'+k[1])||term('p')+' '+(+k[1]+1)}`;
+ let d='';
+ if(k==='g')d=x.parent?`<button data-do="up">Go up to ${esc(nameOf(x.parent.c))}</button>`:'';
+ else{
+  const block=k[0]==='a'?chartsAt(c,'p'+k[1]).find(b=>b.link==='block'&&isAt(b,c,'p'+k[1])):null;
+  const open=list.map(o=>`<button class="main" data-do="go" data-id="${o.id}">Open its chart</button>`).join('');
+  const offer=!list.length||k[0]==='a'&&!block;
+  const link=list.length?true:wantLink;
+  const why=link?(k[0]==='a'?`The whole ${esc(text(c,'p'+k[1])||'3×3')} 3×3 becomes the new centre. This square gets eight squares of its own.`:'This 3×3 becomes the new centre. Text stays shared between both charts.'):'Only this square moves to the new centre. The rest starts blank.';
+  d=`<div class="drill"><h2>Go deeper</h2>${open}${block?`<button data-do="zoom" class="${open?'':'main'}">Open the chart for this 3×3</button>`:''}
+  ${offer&&!(block&&list.length)?`${list.length||block?'':`<label class="check"><input type="checkbox" id="wantlink" ${wantLink?'checked':''}>Link this 3×3 to the new centre</label>`}
+   ${block?`<button data-do="drill" data-v="goal">Give this square its own chart</button>`:`<div class="pre">${preview(k,link)}<small>${why}</small></div><button class="${list.length?'':'main'}" data-do="drill" data-v="${link?'block':'goal'}">${list.length?'Chart the whole 3×3':'Open as a new chart'}</button>`}`:''}</div>`;
+ }
+ const free=!v.t&&S.inbox.length?`<label>Place a loose thought here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t)}</option>`).join('')}</select></label>`:'';
+ p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
+ <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${free}${d}
+ <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
+ <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
+ <div><small>Colour${k[0]==='p'?' for this 3×3':''}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${colour(c,k)}"></div></div>
+ <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Swap</button>'}<button data-do="delchart">Delete chart</button></div>`;
+}
+function render(anim){
+ if(!Object.hasOwn(S.charts,ui.chart)){ui.chart=all().find(x=>!x.parent)?.id;sel=40}
+ if(!ui.chart){ui.chart=make(null,'none').id;save()}
+ const r=document.documentElement,p=S.prefs;
+ r.style.setProperty('--r',SHAPES[p.shape]+'px');r.style.setProperty('--ts',SIZES[p.size]);
+ if(p.look==='System')delete r.dataset.look;else r.dataset.look=p.look.toLowerCase();
+ $('#main').classList.toggle('still',!anim);
+ drawMain();drawTree();drawPanel();showStatus();saveUi();
+}
+/* Redraw after a change from elsewhere without disturbing someone who is typing. */
+function refresh(){
+ const a=document.activeElement,id=a?.id,at=a?.selectionStart,to=a?.selectionEnd,box=/^(INPUT|TEXTAREA)$/.test(a?.tagName);
+ render();
+ if(!id||!box||$('#dlg').open)return;
+ const n=document.getElementById(id);if(n&&n!==document.activeElement){n.focus({preventScroll:true});try{n.setSelectionRange(at,to)}catch{}}
+}
+
+/* ---------- Actions ---------- */
+let toastT;
+function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?8000:4500)}
+function ask(title,body,buttons){return new Promise(done=>{const d=$('#dlg');if(d.open)d.close()
+ d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="btns">${buttons.map(([v,l,c])=>`<button value="${v}" class="${c||''}">${l}</button>`).join('')}</div></form>`;
+ d.returnValue='';let answered=false;const end=v=>{if(!answered){answered=true;done(v)}};
+ d.firstChild.onsubmit=e=>{e.preventDefault();d.close();end(e.submitter?.value||'')};d.oncancel=()=>end('');d.showModal()})}
+const sheet=on=>document.body.classList.toggle('sheet',on);
+function go(id,pos=40,from=.94){ui.chart=id;ui.page='chart';sel=pos;wantLink=S.prefs.linkDefault;document.body.classList.remove('nav');sheet(false);$('#main').style.setProperty('--from',from);render(true);$('#main').scrollTop=0}
+function select(pos,open=true){sel=pos;$('#main').classList.add('still');wantLink=S.prefs.linkDefault;drawMain();drawPanel();if(open)sheet(true);$(`#main [data-pos="${pos}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'})}
+function edit(patch,tag){const c=ui.chart,k=keyAt(sel);mark(tag&&tag+c+k);$('#main').classList.add('still');put(c,k,{...cell(c,k),...patch});save();drawMain();drawTree()}
+function writeHere(){sheet(true);const t=$('#title');t.focus();t.setSelectionRange(t.value.length,t.value.length)}
+async function drill(mode){
+ const c=ui.chart,k=keyAt(sel);
+ if(k==='g')return;
+ const r=await attempt(async()=>mode==='block'&&k[0]==='a'?blockChart(c,+k[1]):make({c,k},mode).id);
+ if(r)go(r,mode==='block'&&k[0]==='a'?posOf('p'+k[2],true):40);else render();
+}
+async function copy(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch{toast('Copying was blocked. Select the text and copy it by hand.')}}
+const outline=c=>[`# ${nameOf(c)}`,...EIGHT.flatMap(i=>{const a=EIGHT.map(j=>text(c,'a'+i+j)).filter(Boolean),p=text(c,'p'+i);return p||a.length?['',`## ${p||term('p')+' '+(i+1)}`,...a.map(t=>'- '+t)]:[]})].join('\n');
+
+const DO={
+ nav(){document.body.classList.toggle('nav')},shut(){sheet(false)},
+ undo(){$('#toast').hidden=true;step(past,future)},redo(){step(future,past)},
+ go(b){go(b.dataset.id)},up(){const p=S.charts[ui.chart].parent;go(p.c,posOf(p.k,true),1.06)},
+ fold(b){const i=b.dataset.id;ui.folded=ui.folded.includes(i)?ui.folded.filter(x=>x!==i):[...ui.folded,i];drawTree();saveUi()},
+ page(b){ui.page=b.dataset.v;document.body.classList.remove('nav');sheet(false);render()},
+ hz(b){ui.hz=b.dataset.id;ui.page='hz';document.body.classList.remove('nav');sheet(false);render()},
+ view(b){ui.view=b.dataset.v;render()},
+ block(b){sel=b.dataset.v*9+4;sheet(false);render()},
+ pick(b){select(posOf(b.dataset.k,true))},
+ jump(b){go(b.dataset.id,posOf(b.dataset.k,true));sheet(true)},
+ async relink(b){const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
+  if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else render()},
+ drill(b){return drill(b.dataset.v)},
+ async zoom(){const k=keyAt(sel),r=await blockChart(ui.chart,+k[1]);if(r)go(r,posOf('p'+k[2],true))},
+ colour(b){edit({c:b.dataset.v});drawPanel()},
+ clear(){edit({t:'',n:'',h:'',c:''});drawPanel()},
+ new(){mark();const x=make(null,'none');save();go(x.id);writeHere()},
+ async delchart(){const id=ui.chart,n=under(id).length,p=S.charts[id].parent;
+  if(!await ask(`Delete “${nameOf(id)}”?`,n?`This also deletes ${n} nested ${n===1?'chart':'charts'}. Squares shared with a parent stay there.`:'Squares shared with a parent stay there.',[['','Cancel'],['y','Delete chart','main']]))return;
+  mark();for(const i of[id,...under(id)])delete S.charts[i];save();
+  if(p)go(p.c,posOf(p.k,true));else{ui.chart='';render()}toast('Chart deleted.',true)},
+ copyout(){copy(outline(ui.chart),'Outline copied.')},
+ tdel(b){mark();S.inbox=S.inbox.filter(t=>t.id!==b.dataset.id);save();render();toast('Thought removed.',true)},
+ t2chart(b){mark();const t=S.inbox.find(t=>t.id===b.dataset.id),x=make(null,'none');x.cells.g={t:t.t};S.inbox=S.inbox.filter(y=>y!==t);save();go(x.id)},
+ settings(){settings()},files(){filesDlg()},saving(){savingDlg()},
+ closedlg(){$('#dlg').close()},
+ pref(b){mark();S.prefs[b.dataset.k]=b.dataset.v;save();render();settings()},
+ hadd(){mark();S.horizons.push({id:uid(),name:'New horizon',color:'#7a7484'});save();render();settings()},
+ hdel(b){mark();const id=b.dataset.id;S.horizons=S.horizons.filter(h=>h.id!==id);for(const x of all())for(const[k,v]of Object.entries(x.cells))if(v.h===id){delete v.h;if(!Object.keys(v).length)delete x.cells[k]}
+  if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
+ move(){moving=sel;sheet(false);toast('Now choose a square in the same 3×3 to swap with.')},
+ download(){const a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(zip(toFiles().values()));
+  a.download=`harada-charts-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
+ add(){bring(false)},replace(){bring(true)},
+ connect(b){return connect(b.dataset.v)},
+ reconnect(){return connect(link.kind)},
+ syncnow(){return sync()},
+ disconnect(){link.on=false;saveLink();drive.forget();setStatus('off');savingDlg()},
+ async forgetall(){
+  if(!await ask('Clear this browser?',link.on||link.kind?'This removes your charts from this browser only. Files already saved elsewhere stay where they are, but any change not saved there yet is lost.':'Your charts are saved only in this browser, so this deletes them for good. Download them first if you want to keep them.',[['','Cancel'],['y','Clear this browser','main']]))return;
+  link={files:{}};clearTimeout(timer);for(const k of[DATA,VIEW,LINK,DATA+'.unreadable'])localStorage.removeItem(k);drive.forget();await folder.forget();location.reload()}
+};
+const openDlg=h=>{document.body.classList.remove('nav');const d=$('#dlg'),y=d.scrollTop;d.innerHTML=h;if(!d.open)d.showModal();d.scrollTop=y};
+function settings(){const p=S.prefs;
+ openDlg(`<form data-stay><h2>Customise</h2>
+ <div><h3>Colours</h3>${Object.entries(PALETTES).map(([n,c])=>`<button type="button" class="pal" data-do="pref" data-k="palette" data-v="${n}" aria-pressed="${p.palette===n}"><b>${n}</b>${c.map(h=>`<i style="--c:${h}"></i>`).join('')}</button>`).join('')}</div>
+ ${[['shape','Squares',Object.keys(SHAPES)],['size','Text size',Object.keys(SIZES)],['look','Appearance',['System','Light','Dark']]].map(([k,l,o])=>`<div><h3>${l}</h3><div class="seg">${o.map(v=>`<button type="button" data-do="pref" data-k="${k}" data-v="${v}" aria-pressed="${p[k]===v}">${v}</button>`).join('')}</div></div>`).join('')}
+ <label class="check"><input type="checkbox" id="linkdefault" ${p.linkDefault?'checked':''}>Link the 3×3 by default when opening a square</label>
+ <div><h3>What to call things</h3><div class="three">${[['g','Centre'],['p','The eight around it'],['a','The outer 64']].map(([k,l])=>`<label>${l}<input id="term-${k}" data-term="${k}" maxlength="30" value="${esc(p.terms[k])}"></label>`).join('')}</div></div>
+ <div><h3>Horizons</h3>${S.horizons.map(h=>`<div class="hz"><input type="color" id="hc-${h.id}" data-hc="${h.id}" aria-label="Horizon colour" value="${h.color}"><input id="hn-${h.id}" data-hn="${h.id}" aria-label="Horizon name" maxlength="60" value="${esc(h.name)}"><button type="button" class="bare" data-do="hdel" data-id="${h.id}">Remove</button></div>`).join('')}<button type="button" style="margin-top:8px" data-do="hadd">Add horizon</button></div>
+ <div class="btns"><button type="button" class="main" data-do="closedlg">Done</button></div></form>`)}
+function filesDlg(){incoming=[];
+ openDlg(`<form data-stay><h2>Files and backup</h2>
+ <div><h3>Download</h3><p>Every chart as a Markdown file, in one ZIP. They open in any notes app or text editor.</p><p style="margin-top:8px"><button type="button" class="main" data-do="download">Download my charts</button></p></div>
+ <div><h3>Bring charts in</h3><label>Markdown files, a ZIP from this app, or an older backup<input type="file" id="bfile" multiple accept=".md,.zip,.json,text/markdown,application/zip,application/json"></label>
+ <label style="margin-top:12px">Or paste a chart or backup<textarea id="btext" rows="3" spellcheck="false"></textarea></label><p id="bmsg" role="status" style="margin-top:8px"></p></div>
+ <div class="btns"><button type="button" data-do="closedlg">Close</button><button type="button" data-do="replace">Replace mine</button><button type="button" data-do="add">Add to mine</button></div></form>`)}
+let incoming=[];
+/* An older backup is one JSON object; turn it into the same files as everything else. */
+function asFiles(name,t){
+ if(!t.trim().startsWith('{'))return[{name,text:t}];
+ const mine=S;try{setS(normalise(JSON.parse(t)));return[...toFiles().values()]}finally{setS(mine)}
+}
+function bring(replace){
+ let list;
+ try{const t=$('#btext').value;list=[...incoming,...(t.trim()?asFiles('Pasted chart.md',t):[])].map((f,i)=>({rid:'i'+i,rev:'',...f,p:parseFile(f.name,f.text)})).filter(f=>f.p)}catch{list=[]}
+ if(!list.some(f=>f.p.id)){$('#bmsg').textContent='No charts found. Chart files start with a line that says “harada: chart”.';return}
+ mark();
+ if(replace)setS({...S,charts:{},inbox:[]});
+ else{
+  list=list.filter(f=>f.p.key!=='@settings');
+  if(list.some(f=>S.charts[f.p.id])){const m={};for(const{p}of list)if(p.id)m[p.id]=uid();
+   for(const{p}of list)if(p.id){p.key=p.id=m[p.id];if(p.parentId)p.parentId=m[p.parentId]||''}}
+ }
+ reconcile(list);save();$('#dlg').close();
+ const first=list.find(f=>S.charts[f.p.id]&&!S.charts[f.p.id].parent)||list.find(f=>S.charts[f.p.id]);
+ go(first.p.id);toast(replace?'Charts replaced.':'Charts added.',true);
+}
+
+/* ---------- Saving to Google Drive or a folder ---------- */
+let link={files:{}},status='off',problem='',busy=false,again=false,timer,moving=null,composing=false;
+const readLink=()=>{try{const l=JSON.parse(store.load(LINK));if(l&&typeof l.files==='object')link=l}catch{}};
+const saveLink=()=>{try{store.save(LINK,JSON.stringify(link))}catch{}};
+const place=()=>link.kind==='folder'?`the folder “${folder.label()||link.label||'charts'}”`:'Google Drive';
+const said=()=>({off:'Saved in this browser',ok:'Saved to '+place(),busy:'Saving…',offline:'Offline. Will save later',ask:'Reconnect to '+place(),error:'Not saved to '+place()})[status];
+const chip=()=>status==='ask'?'<button class="main" data-do="reconnect">Reconnect</button>':status==='error'?'<button data-do="saving">Not saved</button>':'';
+function showStatus(){const e=$('#saved');if(e){e.textContent=said();e.dataset.s=status}}
+function setStatus(s,msg=''){const was=status;status=s;problem=msg;showStatus();if((was==='ask'||was==='error'||s==='ask'||s==='error')&&was!==s)refresh();if($('#dlg').open&&$('#where'))savingDlg()}
+function soon(){if(!link.on)return;clearTimeout(timer);timer=setTimeout(sync,2500)}
+async function sync(){
+ clearTimeout(timer);if(!link.on)return;
+ if(busy){again=true;return}
+ if(composing)return soon();
+ busy=true;
+ try{
+  if(link.kind==='folder'?!await folder.ready():!drive.signedIn())return setStatus('ask');
+  if(link.kind==='drive'&&!navigator.onLine)return setStatus('offline');
+  setStatus('busy');
+  const go=async()=>{
+   readLink();if(!link.on)return;
+   await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){past=[];future=[];$('#toast').hidden=true;refresh()}}});
+  };
+  await(navigator.locks?navigator.locks.request('harada',go):go()); // one tab at a time
+  setStatus(link.on?'ok':'off');
+ }catch(e){
+  if(e instanceof drive.NeedsSignIn||e.name==='NotAllowedError')setStatus('ask');
+  else if(!navigator.onLine)setStatus('offline');
+  else{console.error(e);setStatus('error',e.name==='NotFoundError'?'The folder can’t be found. It may have been moved or deleted.':e.message)}
+ }finally{busy=false;if(again){again=false;soon()}}
+}
+async function connect(kind){
+ const back=link.on&&link.kind===kind&&status==='ask';
+ try{
+  let account='folder';
+  if(kind==='drive'){await drive.signIn(link.kind==='drive'?back&&link.account:'');account=await drive.account()}
+  else if(!(back&&await folder.allow()))await folder.pick();
+  if(kind==='drive'&&link.kind==='drive'&&link.account!==account&&!isExample()){
+   const a=await ask('This is a different Google account',`The charts in this browser were saved with ${link.account}. What should happen to them in ${account}?`,[['','Cancel'],['fresh','Leave them out'],['add','Add them','main']]);
+   if(!a){drive.forget();return setStatus(link.on?'ask':'off')}
+   if(a==='fresh'){setS({...example(),prefs:S.prefs});past=[];future=[];keep();ui.chart=''}
+  }
+  link=link.kind===kind&&link.account===account?{...link,on:true}:{on:true,kind,account,files:{}};
+  link.label=kind==='folder'?folder.label():account;saveLink();
+  render();await sync();
+  if(status==='ok'){toast('Connected. Your charts now save to '+place()+'.')}
+ }catch(e){if(e.name!=='AbortError'){problem=e.message;if($('#dlg').open&&$('#where'))savingDlg();else toast(e.message)}}
+}
+function savingDlg(){
+ if(drive.available)drive.prepare().catch(()=>{});
+ const on=link.on,when=link.last?new Date(link.last).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
+ const url=on&&link.kind==='drive'&&drive.folderLink();
+ openDlg(`<form data-stay id="where"><h2>Where your charts are saved</h2>
+ ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Harada charts” folder of <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
+  <p class="mute">${esc(said())}${when?'. Last saved '+esc(when):''}</p>`
+ :'<p>Only in this browser for now. Connect a place below and every chart is also kept there as a readable Markdown file.</p>'}
+ ${problem?`<p role="alert"><b>${esc(problem)}</b></p>`:''}
+ ${on?`<div class="btns" style="justify-content:flex-start">${status==='ask'?'<button type="button" class="main" data-do="reconnect">Reconnect</button>':'<button type="button" class="main" data-do="syncnow">Save now</button>'}${url?`<a class="btn" href="${url}" target="_blank" rel="noopener">Open the folder</a>`:''}<button type="button" data-do="disconnect">Disconnect</button></div>`
+ :`<div><h3>Google Drive</h3><p>Use the same charts on your phone and computer. The app can only see files it created, not the rest of your Drive.</p><p style="margin-top:8px"><button type="button" class="main" data-do="connect" data-v="drive" ${drive.available?'':'disabled'}>Connect Google Drive</button></p>${drive.available?'':'<p class="mute">Not set up on this site yet. The site owner needs to add a Google client ID.</p>'}</div>
+  ${folder.available?'<div><h3>A folder on this computer</h3><p>Works with Obsidian, Dropbox, Syncthing or anything else that uses files.</p><p style="margin-top:8px"><button type="button" data-do="connect" data-v="folder">Choose a folder</button></p></div>':''}`}
+ <div class="btns" style="justify-content:space-between"><button type="button" class="bare" data-do="forgetall">Clear this browser</button><button type="button" data-do="closedlg">Done</button></div></form>`)}
+
+/* ---------- Events ---------- */
+// Selecting redraws the square, so browsers never fire dblclick on it; time the taps instead.
+let tap={pos:-1,at:0};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-do]');if(b)return void DO[b.dataset.do](b);
+ const q=e.target.closest('.sq');if(!q)return;
+ const pos=+q.dataset.pos;
+ if(moving!==null){const from=moving;moving=null;$('#toast').hidden=true;if(swap(from,pos))return;if(from!==pos)toast('Those two can’t be swapped. Choose squares in the same 3×3.');return void select(pos,false)}
+ const twice=tap.pos===pos&&e.timeStamp-tap.at<400;
+ tap={pos:twice?-1:pos,at:e.timeStamp};
+ if(twice){const o=chartsAt(ui.chart,keyAt(pos));return void(o.length?go(o[0].id):writeHere())}
+ select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
+});
+document.addEventListener('submit',e=>{if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim();if(!t)return;mark();S.inbox.unshift({id:uid(),t});save();render();$('#newthought').focus()});
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
+ if(t.id==='title')edit({t:t.value},'t');
+ else if(t.id==='notes')edit({n:t.value},'n');
+ else if(t.id==='anycolour')edit({c:t.value},'c');
+ else if(t.id==='find'){query=t.value;ui.page=query.trim()?'search':'chart';sheet(false);render()}
+ else if(d.thought){mark('th'+d.thought);S.inbox.find(x=>x.id===d.thought).t=t.value;save()}
+ else if(d.term){mark('term'+d.term);S.prefs.terms[d.term]=t.value.trim()||defaults().prefs.terms[d.term];save();render()}
+ else if(d.hn||d.hc){mark('h'+(d.hn||d.hc));const h=S.horizons.find(x=>x.id===(d.hn||d.hc));if(d.hn)h.name=cleanName(t.value);else h.color=t.value;save();render()}
+});
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.id==='horizon')edit({h:t.value});
+ else if(t.id==='wantlink'){wantLink=t.checked;drawPanel();$('#wantlink').focus()}
+ else if(t.id==='linkdefault'){mark();S.prefs.linkDefault=wantLink=t.checked;save();render()}
+ else if(t.id==='place'&&t.value){const x=S.inbox.find(y=>y.id===t.value);edit({t:x.t});S.inbox=S.inbox.filter(y=>y!==x);save();render()}
+ else if(t.id==='bfile'){
+  incoming=[];const m=$('#bmsg');
+  try{for(const f of t.files)incoming.push(...(/\.zip$/i.test(f.name)?await unzip(f):asFiles(f.name,await f.text())));
+   const n=incoming.filter(f=>parseFile(f.name,f.text)?.id).length;m.textContent=n?`${n} ${n===1?'chart':'charts'} ready.`:'No charts found in there.'}
+  catch{incoming=[];m.textContent='That file could not be read.'}
+ }
+});
+document.addEventListener('keydown',e=>{
+ const a=document.activeElement,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+ if($('#dlg').open)return;
+ if((e.ctrlKey||e.metaKey)&&!typing&&/^[zy]$/i.test(e.key)){e.preventDefault();return void(e.shiftKey||/y/i.test(e.key)?DO.redo():DO.undo())}
+ if(a.id==='title'&&!e.isComposing){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const order=[4,...RING],n=order.indexOf(sel%9)+1;
+   if(n<9){select((sel/9|0)*9+order[n]);writeHere()}else a.blur();return}
+  if(e.key==='Escape'){sheet(false);$(`#main [data-pos="${sel}"]`)?.focus();return}
+ }
+ if(typing||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(a.classList.contains('sq')){
+  const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+  if(mv){e.preventDefault();const b=sel/9|0,i=sel%9,r=(b/3|0)*3+(i/3|0)+mv[0],c=b%3*3+i%3+mv[1];
+   if(r>=0&&r<9&&c>=0&&c<9){select(((r/3|0)*3+(c/3|0))*9+r%3*3+c%3,false)}return}
+  if(e.key==='Enter'){e.preventDefault();return writeHere()}
+  if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();if(Object.keys(cell(ui.chart,keyAt(sel))).length){DO.clear();toast('Square cleared.',true)}return}
+  if(e.key===' '){e.preventDefault();return void sheet(true)}
+  if(e.key.length===1)return writeHere();
+ }
+ if(e.key==='/'){e.preventDefault();$('#find').focus()}
+ if(e.key==='Escape'){sheet(false);document.body.classList.remove('nav')}
+});
+let drag=null;
+document.addEventListener('dragstart',e=>{const q=e.target.closest?.('.sq');if(q){drag=+q.dataset.pos;e.dataTransfer.setData('text/plain',text(ui.chart,keyAt(drag)));e.dataTransfer.effectAllowed='move'}});
+document.addEventListener('dragover',e=>{const q=e.target.closest?.('.sq');document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));
+ if(q&&drag!==null&&canSwap(keyAt(drag),keyAt(+q.dataset.pos))){e.preventDefault();q.classList.add('over')}});
+function swap(from,to){const a=keyAt(from),b=keyAt(to);if(!canSwap(a,b))return false;
+ mark();if(a[0]==='p')swapPillars(ui.chart,+a[1],+b[1]);else swapSquares(ui.chart,+a[1],+a[2],+b[2]);
+ sel=to;save();render();toast('Squares swapped.',true);return true}
+document.addEventListener('drop',e=>{const q=e.target.closest?.('.sq');if(q&&drag!==null){e.preventDefault();swap(drag,+q.dataset.pos)}});
+document.addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))});
+addEventListener('resize',()=>{$('#app').style.gridTemplateColumns=$('#panel').hidden&&innerWidth>1120?'256px minmax(0,1fr)':''});
+
+/* ---------- Start ---------- */
+$('#side').innerHTML=`<input id="find" type="search" placeholder="Search squares" aria-label="Search squares">
+<section id="nav" style="margin-top:12px"></section>
+<section><h3>Charts<button class="bare" data-do="new">New chart</button></h3><div id="tree"></div></section>
+<section><h3 style="padding-bottom:8px">Horizons</h3><div id="hz"></div></section>
+<section style="border-top:1px solid var(--line);padding-top:10px">
+<button class="where" data-do="saving"><span class="dot o"></span><span id="saved"></span></button>
+<div class="row"><button class="go" style="padding-left:10px" data-do="files">Files and backup</button></div><div class="row"><button class="go" style="padding-left:10px" data-do="settings">Customise</button></div>
+<div class="row"><a class="go" style="padding-left:10px" href="about.html">About and privacy</a></div>
+<p class="mute" style="padding:8px 10px">The first chart is an example. Edit it, or delete it and start your own.</p></section>`;
+hooks.ask=ask;
+readLink();if(link.on)status='busy';
+render();
+if(notice)toast(notice);
+addEventListener('compositionstart',()=>composing=true);addEventListener('compositionend',()=>composing=false);
+if(link.on){
+ if(link.kind==='folder')await folder.restore();else drive.prepare().catch(()=>{});
+ sync();
+}
+document.addEventListener('visibilitychange',()=>sync());
+addEventListener('online',()=>sync());
+setInterval(()=>{if(!document.hidden&&status!=='ask')sync()},60000);
+if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
