@@ -221,7 +221,6 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 .items{max-width:680px;margin:auto}.items h1{border-bottom:4px solid var(--c);padding-bottom:8px;display:inline-block}
 #rows{list-style:none;margin:12px 0;padding:0}
 #rows li{display:flex;align-items:flex-start;gap:2px;border-bottom:1px solid var(--line);padding:6px 0;background:var(--bg);position:relative}
-#rows li.drag{z-index:2;box-shadow:0 6px 22px #0006;border-radius:10px;border-color:transparent}
 .what{flex:1;padding:4px 0}
 .what textarea{border-color:transparent;background:none;min-height:36px;padding:6px 8px;resize:none;field-sizing:content;font-size:17px;line-height:1.4}
 .what textarea:hover{border-color:var(--line)}
@@ -239,7 +238,6 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 .path li.here .what textarea[data-item=t]{font-weight:700}
 .path #rows li:not(:last-child)::after{content:"";position:absolute;left:21px;top:37px;bottom:-14px;width:3px;background:var(--line)}
 .path #rows li.past:not(:last-child)::after{background:var(--c)}
-.path #rows li.drag::after{display:none}
 .read .rl,.read .rw{margin:6px 0 6px 2px;padding-left:22px;border:0;color:inherit}.read .rl{list-style:disc}.read .rw{list-style:decimal}
 .read .rw .here{font-weight:700}.read .rw .past{color:var(--mute)}
 
@@ -358,3 +356,15 @@ dialog:has(.seekbox){margin-top:12px;padding:12px;overflow:hidden}
 .links{display:grid;gap:6px;margin:12px 0}.links span{display:flex;align-items:center}.links a{flex:1;min-width:0;display:flex;align-items:center;gap:9px;color:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--field);text-decoration:none}.links a:hover b{text-decoration:underline}.links b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.links svg{flex:none;width:18px;height:18px}
 .one-loose details .btns{margin:12px 0}.one-loose #more>label,.one-loose #more>div{margin-top:14px}
 .turns{display:grid;gap:8px}.turns button{display:flex;align-items:center;gap:13px;text-align:left;padding:11px 13px}.turns svg{flex:none}.turns b,.turns small{display:block}.turns small{color:var(--mute);font-weight:400;line-height:1.35}
+
+/* Dragging things into things */
+[data-drag]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.carried{position:fixed;z-index:40;pointer-events:none;transition:box-shadow .2s;border-radius:10px}
+.carried>:first-child{width:100%;height:100%;margin:0;list-style:none;display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:4px 10px;overflow:hidden}
+.carried.rest{opacity:0}.has button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;font-size:13px;border-radius:9px;color:var(--ink)}
+.carried .has,.carried .tool,.carried .stop,.carried [data-do]:not(:first-child){display:none}.carried p{font-size:17px;overflow:hidden;text-overflow:ellipsis}
+.carried.up{box-shadow:0 12px 34px #0008}
+.carried>small{position:absolute;left:10px;bottom:calc(100% + 8px);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;padding:5px 11px;border-radius:8px;white-space:nowrap;max-width:calc(100vw - 40px);overflow:hidden;text-overflow:ellipsis}
+.left{opacity:.3}
+.into{outline:3px solid var(--accent);outline-offset:-2px;border-radius:10px}#rows li.into{background:color-mix(in oklab,var(--accent) 16%,var(--bg))}
+#rows li.before{box-shadow:0 -3px 0 var(--accent)}#rows li.after{box-shadow:0 3px 0 var(--accent)}

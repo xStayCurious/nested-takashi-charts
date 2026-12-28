@@ -280,7 +280,7 @@ export const getAt=p=>(p.path||[]).reduce((v,[f,i,n])=>v?.[f]?.[i]?.s[n],p.loose
 /* Pass null to take an item or a loose thing away. */
 export function setAt(p,nv){
  nv&&=keep(nv);
- const at=(v,[[f,i,n]=[],...rest])=>f===undefined?nv:{...v,[f]:v[f].map((g,a)=>a!==i?g:{...g,s:g.s.flatMap((x,b)=>{if(b!==n)return[x];const y=at(x,rest);return y?[y]:[]})}).filter(g=>nv||g.t||g.s.length||g.f||g.$)};
+ const at=(v,[[f,i,n]=[],...rest])=>f===undefined?nv:keep({...v,[f]:v[f].map((g,a)=>a!==i?g:{...g,s:g.s.flatMap((x,b)=>{if(b!==n)return[x];const y=at(x,rest);return y?[y]:[]})}).filter(g=>nv||g.t||g.s.length||g.f||g.$)}); // the last one out takes an unnamed list with it
  const v=at(getAt({...p,path:[]}),p.path||[]);
  if(!p.loose)put(p.c,p.k,v||{});else S.inbox=v?S.inbox.map(x=>x.id===p.loose?{...keep(v),id:x.id}:x):S.inbox.filter(x=>x.id!==p.loose);
 }
@@ -342,11 +342,13 @@ export function canUnfold(at,f,i){const s=slots(at),n=getAt(at)[f][i].s.length,f
 export const above=c=>{const r=new Set(),H=holders();for(;c&&!r.has(c);c=S.charts[c]?.parent?.c||H.get(c)?.c)r.add(c);return r};
 /* Put an item in a square. With deep, its unnamed list of up to eight goes back into the squares around it. */
 export function plant(i,c,k,deep){
- const l=i.l||[],j=deep&&k[0]==='p'?l.findIndex(g=>!g.t&&g.s.length<9):-1,x=Object.hasOwn(S.charts,i.x||'')&&S.charts[i.x];
+ const own=EIGHT.map(n=>'a'+k[1]+n),l=i.l||[],j=deep&&k[0]==='p'?l.findIndex(g=>!g.t&&g.s.length<9):-1,x=Object.hasOwn(S.charts,i.x||'')&&S.charts[i.x];
  put(c,k,blend(toCell({...i,l:l.filter((_,n)=>n!==j)}),cell(c,k)));
  if(x&&!x.parent&&!above(c).has(x.id)){
   const g=x.cells.g||{},sameText=(g.t||'')===(i.t||'')&&Object.keys(g).every(q=>q==='t');
-  x.parent={c,k};x.link=sameText?'goal':'none';if(sameText)delete x.cells.g;delete x.p}
+  x.parent={c,k};x.link=sameText?'goal':'none';if(sameText)delete x.cells.g;delete x.p;
+  // A square has one inside, so a chart on a pillar shares the 3×3 around it when that is empty.
+  if(sameText&&j<0&&k[0]==='p'&&own.every(q=>isFree(c,q))){const p=EIGHT.map(n=>x.cells['p'+n]);EIGHT.forEach(n=>delete x.cells['p'+n]);x.link='block';p.forEach((v,n)=>v&&put(x.id,'p'+n,v))}}
  if(j>=0)l[j].s.forEach((s,n)=>plant(s,c,'a'+k[1]+n));
 }
 /* A list or path becomes the squares inside whatever it belongs to. Returns the chart and a square to show. */
@@ -377,6 +379,29 @@ export function intoGroup(from,to){
  eachPlace((v,at)=>{look(v,at);eachItem(v,(x,path)=>look(x,{...at,path}))});
  if(!hit){setS(JSON.parse(snap));return null}
  return hit;
+}
+/* Put something inside an item or a loose thing: at the end of its first list or path (f), made if it has none. */
+export function nestIn(from,to,f){
+ const v=getAt(to),was=getAt(from);if(!v||!was)return null;
+ let i=(v[f]||[]).findIndex(g=>!g.t);if(i<0)i=0;
+ if(!v[f]?.length)setAt(to,{...v,[f]:[{s:[]}]});
+ const hit=intoGroup(from,{...to,f,i});if(!hit||f!=='w')return hit;
+ const{f:_,i:__,row,...at}=hit,x=getAt(at),s=x.w[i].s;
+ setAt(at,{...x,...(was.h&&at.path?.length?{h:1}:{}),w:x.w.map((g,n)=>n===i&&(was.h||s.length===1)?{...g,s:g.s.map(({h,...y},b)=>b===row?{...y,h:1}:y)}:g)});
+ return hit;
+}
+/* Put one of a thing's lists inside another of them, as an item (name is for one without), or inside item m of it.
+   Returns which one the other list now is. */
+export function nestGroup(at,f,i,j,m,name){
+ const v=getAt(at),g=v[f][i],it=keep({t:g.t||name,s:g.f,[f]:g.s.length?[{s:g.s}]:[]});
+ setAt(at,{...v,[f]:v[f].map((o,a)=>a!==j?o:{...o,s:m===undefined?[...o.s,it]:o.s.map((x,b)=>b===m?{...x,[f]:[...x[f]||[],g]}:x)}).filter((_,a)=>a!==i)});
+ return j>i?j-1:j;
+}
+/* Put a chart that stands alone in a free area of another. Returns [chart, key], or null if there is none or it is inside itself. */
+export function nestChart(id,c){
+ const x=S.charts[id],k=EIGHT.map(i=>'p'+i).find(q=>isFree(c,q));
+ if(!k||x.parent||above(c).has(id))return null;
+ const it={...toItem(x.cells.g||{}),x:id};it.t||='Untitled chart';x.cells.g={t:it.t};plant(it,c,k);return[c,k];
 }
 export function toLoose(from){
  const{x,...i}=takeAway(from),id=uid(),v=toCell(i);
