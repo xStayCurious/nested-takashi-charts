@@ -1,6 +1,6 @@
 // Charts as Markdown: one file per chart, plus "Settings.md" and "Loose thoughts.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,STAGES,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,tidy} from './model.js';
+import {S,STAGES,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,tidy,tidyPaths} from './model.js';
 
 export const SETTINGS='@settings',THOUGHTS='@thoughts';
 const EMPTY='(empty)';
@@ -34,8 +34,8 @@ export function fileNames(foreign=new Set()){
 
 /* ---------- Writing ---------- */
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
-/* A square's list and path. The + keeps them apart from the squares, which use -. */
-const extras=(v,pad)=>[['List',tidy(v.l)],['Path',tidy(v.w,true)]].flatMap(([name,list])=>list.length?[pad+'+ '+name,...list.flatMap((i,n)=>[
+/* A square's list and paths. The + keeps them apart from the squares, which use -. */
+const extras=(v,pad)=>[['List',tidy(v.l)],...tidyPaths(v.w).map(p=>['Path',p.s,p.t])].flatMap(([name,list,called])=>list.length||called?[pad+'+ '+name+(called?': '+enc(called):''),...list.flatMap((i,n)=>[
  `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${i.h?' {here}':''}`,...notes(i.n,pad+'    ')])]:[]);
 function chartText(id,names){
  const x=S.charts[id];
@@ -112,7 +112,7 @@ export function parseFile(name,text){
  const cells={};let at='g',seen=false,p=-1,a=-1,sub=null;
  const note=(l)=>{const v=cells[at]??={};v.n=v.n===undefined?l:v.n+'\n'+l};
  for(const l of body){let m;
-  if(m=/^(\s*)\+ (list|path)\s*$/i.exec(l)){const f=lc(m[2])==='list'?'l':'w';sub={list:(cells[at]??={})[f]??=[],path:f==='w',in:m[1].length};continue}
+  if(m=/^(\s*)\+ (?:(list)|path(?::\s*(.*))?)\s*$/i.exec(l)){const v=cells[at]??={},p={t:dec(m[3]||''),s:[]};if(m[2])v.l??=[];else(v.w??=[]).push(p);sub={list:m[2]?v.l:p.s,path:!m[2],in:m[1].length};continue}
   if(sub&&l.trim()){
    if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
     const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);continue}
@@ -127,7 +127,7 @@ export function parseFile(name,text){
   else if(l.trim()){if(p>=0&&/^[-*]\s/.test(l))at='p'+p;note(l.trim())}
  }
  for(const k in cells){if(cells[k].n!==undefined){cells[k].n=cells[k].n.slice(0,20000);if(!cells[k].n.trim())delete cells[k].n}
-  for(const f of['l','w'])if(cells[k][f]){cells[k][f]=tidy(cells[k][f],f==='w');if(!cells[k][f].length)delete cells[k][f]}
+  for(const f of['l','w'])if(cells[k][f]){cells[k][f]=f==='w'?tidyPaths(cells[k][f]):tidy(cells[k][f]);if(!cells[k][f].length)delete cells[k][f]}
   if(!Object.keys(cells[k]).length)delete cells[k]}
  const base=name.replace(/\.md$/i,''),id=ID.test(map.id||'')?map.id:'f'+hash(lc(base));
  const pid=ID.test(map['parent-id']||'')?map['parent-id']:'',pname=/\[\[([^\]|]+)/.exec(map.parent||'')?.[1]||'';

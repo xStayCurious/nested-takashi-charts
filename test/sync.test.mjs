@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyPaths} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -25,8 +25,8 @@ test('example survives a trip through Markdown',()=>{
 test('awkward text survives',()=>{
  const nasty=['(empty)','a {b}','{This year}','a -> [[X]]','back\\slash \\{','line one\nline two','<br>','# head','- item','> q','[ ] todo','{#aabbcc}','{stage: just an idea}','x\\','---'];
  setS({...defaults(),charts:{}});const c=make(null,'none');
- nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',s:i%4,h:i%3?'h2':'',l:i%3?nasty.slice(i).map((t,j)=>({t,...(j%2?{n:nasty.join('\n')}:{})})):[],w:i%2?nasty.map((t,j)=>({t,...(j===i?{h:1}:{})})):[]}));
- for(const k of['g','p0','p5'])put(c.id,k,{t:'x',l:[{t:'+ List'},{n:'only a note'}],w:[{t:'{here}'},{t:'1. a',h:1}]});
+ nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',s:i%4,h:i%3?'h2':'',l:i%3?nasty.slice(i).map((t,j)=>({t,...(j%2?{n:nasty.join('\n')}:{})})):[],w:i%2?[{s:nasty.map((t,j)=>({t,...(j===i?{h:1}:{})}))}]:[]}));
+ for(const k of['g','p0','p5'])put(c.id,k,{t:'x',l:[{t:'+ List'},{n:'only a note'}],w:[{s:[{t:'{here}'},{t:'1. a',h:1}]},...nasty.map(t=>({t:t.replace(/\n/g,' '),s:[{t:'x'}]})),{t:'Named only',s:[]}]});
  put(c.id,'p6',{c:'#112233'});
  const s=clone(normalise(S));assert.deepEqual(load([...toFiles().values()]).charts,s.charts);
 });
@@ -63,18 +63,27 @@ test('editing a shared square in the nested file reaches the parent',async()=>{
 });
 test('lists: both devices keep their additions and removals',async()=>{
  const io=remote(),A=device(example()),B=device(example()),L=(...t)=>t.map(t=>({t}));
- on(A,()=>put('life','a00',{t:'Books',l:L('one','two','three'),w:[{t:'start',h:1},{t:'end'}]}));await sync(io,A);await sync(io,B);
+ on(A,()=>put('life','a00',{t:'Books',l:L('one','two','three'),w:[{t:'start',h:1},{t:'end'}]}));A.s=normalise(A.s);await sync(io,A);await sync(io,B);
  assert.deepEqual(B.s.charts.life.cells.a00,A.s.charts.life.cells.a00);
  on(A,()=>put('life','a00',{...cell('life','a00'),l:L('one','one and a half','two')}));
- on(B,()=>put('life','a00',{...cell('life','a00'),l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'three'}],w:[{t:'start'},{t:'end',h:1}]}));
+ on(B,()=>put('life','a00',{...cell('life','a00'),l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'three'}],w:[{s:[{t:'start'},{t:'end',h:1}]}]}));
  await sync(io,A);await sync(io,B);await sync(io,A);
  assert.deepEqual(A.s.charts.life.cells.a00,B.s.charts.life.cells.a00);
- assert.deepEqual(A.s.charts.life.cells.a00,{t:'Books',l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'one and a half'}],w:[{t:'start'},{t:'end',h:1}]});
+ assert.deepEqual(A.s.charts.life.cells.a00,{t:'Books',l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'one and a half'}],w:[{s:[{t:'start'},{t:'end',h:1}]}]});
+});
+test('several paths: each device can work on its own',async()=>{
+ const io=remote(),A=device(example()),B=device(example()),P=(t,...s)=>({t,s:s.map(t=>({t}))}),set=(d,...w)=>on(d,()=>put('life','a51',{t:'Arabic',w}));
+ set(A,P('Egyptian','a','b'),P('Levantine','c'),P('Gulf','z'));await sync(io,A);await sync(io,B);
+ set(A,P('Egyptian','a','b','b2'),P('Levantine','c'),P('Moroccan'));set(B,P('Egyptian','a0','a','b'),P('Levantine','c','d'),P('Gulf','z'),P('Iraqi','q'));
+ for(const d of[A,B,A])await sync(io,d);
+ const w=A.s.charts.life.cells.a51.w;assert.deepEqual(B.s.charts.life.cells.a51.w,w);
+ assert.deepEqual(Object.fromEntries(w.map(p=>[p.t,p.s.map(s=>s.t).join()])),{Egyptian:'a0,a,b,b2',Levantine:'c,d',Iraqi:'q',Moroccan:''});
+ assert.match([...io.fs.values()].map(f=>f.text).join(),/\+ Path: Egyptian\n    1\. a0/);
 });
 test('a list written by hand is read, and stray lines still become notes',()=>{
  const s=load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n+ List\n  - top\n\n## One\n- a\n  + list\n    * first\n\n      > why\n    - second\n  > about a\n  + Path\n    1. go {here}\n    2) on\nstray\n- b'}]);
  const c=Object.values(s.charts)[0].cells;
- assert.deepEqual(c.g.l,[{t:'top'}]);assert.deepEqual(c.a00,{t:'a',l:[{t:'first',n:'why'},{t:'second'}],n:'about a\nstray',w:[{t:'go',h:1},{t:'on'}]});assert.equal(c.a01.t,'b');
+ assert.deepEqual(c.g.l,[{t:'top'}]);assert.deepEqual(c.a00,{t:'a',l:[{t:'first',n:'why'},{t:'second'}],n:'about a\nstray',w:[{s:[{t:'go',h:1},{t:'on'}]}]});assert.equal(c.a01.t,'b');
 });
 test('an emptied folder is refilled, not treated as deletion',async()=>{
  const io=remote(),A=device(example());await sync(io,A);io.fs.clear();await sync(io,A);
@@ -155,9 +164,10 @@ test('random edits on three devices always converge',async()=>{
    const d=D[rnd(3)];setS(d.s);
    const ids=Object.keys(S.charts),id=ids[rnd(ids.length)],k=['g','p'+rnd(3),'a'+rnd(3)+rnd(3)][rnd(3)];
    switch(rnd(9)){
-    case 7:case 8:{const v=cell(id,k),f=rnd(2)?'l':'w',x=(v[f]||[]).map(i=>({...i})),at=rnd(x.length+1);
+    case 7:case 8:{const v=cell(id,k),f=rnd(2)?'l':'w',ways=f==='w'?(v.w||[]).map(p=>({...p})):0,wi=ways?rnd(3):0,x=((ways?ways[wi]?.s:v.l)||[]).map(i=>({...i})),at=rnd(x.length+1);
      if(rnd(3)&&x.length)x.splice(at,1);else if(rnd(2)&&x[at])x[at].n='n'+n++;else x.splice(at,0,{t:'item'+rnd(5)});
-     if(f==='w')x.forEach((i,j)=>{delete i.h;if(j===at)i.h=1});put(id,k,{...v,[f]:x});break}
+     if(f==='w')x.forEach((i,j)=>{delete i.h;if(j===at)i.h=1});if(ways){if(wi<ways.length)ways[wi].s=x;else ways.push({t:['','A','B'][rnd(3)],s:x})}
+     put(id,k,{...v,[f]:ways?tidyPaths(ways):x});break}
     case 0:if(k!=='g')make({c:id,k},k[0]==='p'&&rnd(2)?'block':'goal');break;
     case 1:if(ids.length>2)delete S.charts[id];setS(normalise(S));break;
     case 2:if(S.charts[id].parent)await relink(id,['none','goal'][rnd(2)]);break;

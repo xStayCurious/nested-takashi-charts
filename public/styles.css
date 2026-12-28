@@ -260,3 +260,16 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 #pick button:hover:enabled{background:var(--bg)}#pick span{min-width:0;overflow-wrap:anywhere}#pick small{display:block;font-weight:400}
 #pick svg{flex:none;width:22px;height:22px}
 .top.keep{flex-wrap:nowrap}.top.keep>*{flex-shrink:0}.top.keep .backto{flex-shrink:1}
+
+/* Several paths in one square */
+.ways button{text-align:left}
+.glance .ways{display:grid;gap:8px;margin-top:10px}
+.glance .ways button{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 12px}
+.glance .ways b,.glance .ways span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.glance .ways span{grid-column:1/-1;font-size:15px;color:var(--mute)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.tabs button{min-height:40px;padding:5px 14px;border-radius:20px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--c);color:var(--t);border-color:var(--c);font-weight:700}
+.tabs .new{border-style:dashed;color:var(--mute)}
+#wayname{margin:12px 0 0;font-size:19px;font-weight:700;border-color:transparent;background:none;padding-left:8px}
+#wayname:hover,#wayname:focus{border-color:var(--line)}
+.read h4{margin:12px 0 2px;font-size:1em}

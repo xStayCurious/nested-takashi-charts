@@ -37,7 +37,7 @@ link: 3x3
 | `- Item` | The eight squares around that pillar, in the same order |
 | `> Text` | Notes for the line above |
 | `+ List` | Starts the list for the line above. Its items follow, indented |
-| `+ Path` | Starts the path for the line above. `{here}` marks the current stage |
+| `+ Path: Name` | Starts a path for the line above. A square can have several; the name is optional. `{here}` marks the current stage |
 | `{Name}` | Horizon. An unknown name creates a new one |
 | `{#2e7d3e}` | Colour |
 | `{stage: taking shape}` | Optional progress: `just an idea`, `taking shape` or `part of my life` |

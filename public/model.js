@@ -56,11 +56,16 @@ export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.
 export const HEX=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9]{1,40}$/i, KEY=/^(g|p[0-7]|a[0-7][0-7])$/;
 export const cleanName=n=>n.replace(/[{}\n\r]/g,'');
 export const str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
-/* Lists (l) and paths (w) are arrays of {t,n}. In a path, h:1 marks where the person is now. Blank rows are dropped. */
+/* A list (l) is an array of {t,n}. Paths (w) are an array of {t:name, s:stages}, and among stages h:1 marks where the person is now. Blank rows are dropped. */
 export function tidy(list,path){
  if(!Array.isArray(list))return[];let here=false;
  return list.filter(i=>i&&(str(i.t,400).trim()||str(i.n,20000).trim())).map(i=>{const o={},t=str(i.t,400).trim(),n=str(i.n,20000);
   if(t)o.t=t;if(n.trim())o.n=n;if(path&&i.h&&!here){o.h=1;here=true}return o});
+}
+/* Before there could be several, w held one path's stages directly. */
+export function tidyPaths(w){
+ if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
+ return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
 }
 export function normalise(r){
  if(!r||typeof r!=='object'||r.v!==1||!r.charts||typeof r.charts!=='object')throw Error('Not a chart backup');
@@ -77,7 +82,7 @@ export function normalise(r){
    if(HEX.test(v.c))o.c=v.c;
    if([1,2,3].includes(v.s))o.s=v.s;
    if(s.horizons.some(h=>h.id===v.h))o.h=v.h;
-   const l=tidy(v.l),w=tidy(v.w,true);if(l.length)o.l=l;if(w.length)o.w=w;
+   const l=tidy(v.l),w=tidyPaths(v.w);if(l.length)o.l=l;if(w.length)o.w=w;
    if(Object.keys(o).length)cells[k]=o;
   }
   const p=c.parent;
