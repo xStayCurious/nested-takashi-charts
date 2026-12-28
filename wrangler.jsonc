@@ -3,6 +3,8 @@
   "compatibility_date": "2026-12-01",
   // The app itself is plain files. Only /api/ runs code, to keep people signed in to Google.
   "main": "worker/index.js",
+  // Leave anything set in the dashboard alone when deploying.
+  "keep_vars": true,
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] }
   // Google sign-in needs two secrets, added in the Cloudflare dashboard and never here:
   // GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. See docs/setup.md.
