@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,STAGES,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,STAGES,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -43,7 +43,7 @@ function step(from,to){if(!from.length)return;letGo();to.push(JSON.stringify(S))
 /* Run an async change as one undo step, putting everything back if cancelled. */
 async function attempt(fn){
  const snap=JSON.stringify(S),r=await fn();
- if(r){past.push(snap);future=[];lastTag='';save()}else setS(JSON.parse(snap));
+ if(r){joinRings();past.push(snap);future=[];lastTag='';save()}else setS(JSON.parse(snap));
  return r;
 }
 /* ---------- Drawing helpers ---------- */
@@ -158,7 +158,7 @@ function addRows(lines){const l=lines.map(t=>t.trim().slice(0,400)).filter(Boole
  const w=ui.kind==='w',was=rowsNow();if(w&&!was.length)l[0].h=1; // a new path starts where you are
  setRows([...was,...l]);$('#newitem').focus();$('#additem').scrollIntoView({block:'nearest'})}
 function growChart(list){
- const c=ui.chart,k=keyAt(sel);mark();const x=make({c,k},'goal');list.slice(0,8).forEach((i,n)=>{const o={};if(i.t)o.t=i.t;if(i.n)o.n=i.n;x.cells['p'+n]=o});
+ const c=ui.chart,k=keyAt(sel);mark();const x=makeOwn(c,k);list.slice(0,8).forEach((i,n)=>put(x.id,'p'+n,{t:i.t,n:i.n}));
  save();go(x.id);toast('New chart made. The list is still in its square.',true)}
 function drawMain(){
  const m=$('#main'),keep=m.contains(document.activeElement)&&document.activeElement.classList.contains('sq');
@@ -200,19 +200,17 @@ function drawPanel(){
  let d='';
  if(k==='g')d=x.parent?`<button data-do="up">Go up to ${esc(nameOf(x.parent.c))}</button>`:'';
  else{
-  const block=k[0]==='a'?chartsAt(c,'p'+k[1]).find(b=>b.link==='block'&&isAt(b,c,'p'+k[1])):null;
-  const open=list.map(o=>`<button class="main" data-do="go" data-id="${o.id}">Open its chart</button>`).join('');
-  const offer=!list.length||k[0]==='a'&&!block;
-  const link=list.length?true:wantLink;
-  const why=link?(k[0]==='a'?`The whole ${esc(text(c,'p'+k[1])||'3×3')} 3×3 becomes the new centre. This square gets eight squares of its own.`:'This 3×3 becomes the new centre. Text stays shared between both charts.'):'Only this square moves to the new centre. The rest starts blank.';
-  d=`<div class="drill"><h2>Go deeper</h2>${open}${block?`<button data-do="zoom" class="${open?'':'main'}">Open the chart for this 3×3</button>`:''}
-  ${offer&&!(block&&list.length)?`${list.length||block?'':`<label class="check"><input type="checkbox" id="wantlink" ${wantLink?'checked':''}>Link this 3×3 to the new centre</label>`}
-   ${block?`<button data-do="drill" data-v="goal">Give this square its own chart</button>`:`<div class="pre">${preview(k,link)}<small>${why}</small></div><button class="${list.length?'':'main'}" data-do="drill" data-v="${link?'block':'goal'}">${list.length?'Chart the whole 3×3':'Open as a new chart'}</button>`}`:''}</div>`;
+  const outer=k[0]==='a',begun=outer&&roomIn(c,k),open=list.map(o=>`<button class="main" data-do="go" data-id="${o.id}">Open its chart</button>`).join('');
+  const why=outer?'This square moves to the centre, with eight squares of its own around it.':wantLink?'This 3×3 becomes the new centre. Text stays shared between both charts.':'Only this square moves to the new centre. The rest starts blank.';
+  d=`<div class="drill"><h2>Go deeper</h2>${open||(begun&&!begun.make?`<button class="main" data-do="drill">Open its chart</button>`:`${outer?'':`<label class="check"><input type="checkbox" id="wantlink" ${wantLink?'checked':''}>Link this 3×3 to the new centre</label>`}
+   <div class="pre">${preview(k,!outer&&wantLink)}<small>${why}</small></div><button class="main" data-do="drill" data-v="${wantLink?'block':'goal'}">Open as a new chart</button>`)}</div>`;
  }
+ // The area an outer square belongs to is a chart too, but a different one, so it is kept apart and named.
+ const area=k[0]==='a'&&text(c,'p'+k[1]).trim(),areaBtn=area?`<div class="btns" style="justify-content:flex-start"><button data-do="zoom">Open the “${esc(area.length>26?area.slice(0,25)+'…':area)}” chart</button></div>`:'';
  const free=!v.t&&S.inbox.length?`<label>Place a loose thought here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t)}</option>`).join('')}</select></label>`:'';
  p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
  <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
- <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary>${v.l&&v.w?'':`<div class="btns" style="justify-content:flex-start">${v.l?'':`<button data-do="items" data-v="l" class="add">${ICONS.l}Add a list</button>`}${v.w?'':`<button data-do="items" data-v="w" class="add">${ICONS.w}Add a path</button>`}</div>`}${chartFirst?'':d}${free}
+ <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary>${v.l&&v.w?'':`<div class="btns" style="justify-content:flex-start">${v.l?'':`<button data-do="items" data-v="l" class="add">${ICONS.l}Add a list</button>`}${v.w?'':`<button data-do="items" data-v="w" class="add">${ICONS.w}Add a path</button>`}</div>`}${chartFirst?'':d}${areaBtn}${free}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
  ${S.prefs.progress?`<div><small>Where it stands</small><div class="seg">${STAGES.map((l,i)=>`<button data-do="stage" data-v="${i}" aria-pressed="${(v.s||0)===i}">${l||'Not set'}</button>`).join('')}</div></div>`:''}
@@ -258,8 +256,8 @@ function writeHere(){toEdit();sheet(true);const t=$('#title');t.focus();t.setSel
 async function drill(mode){
  const c=ui.chart,k=keyAt(sel);
  if(k==='g')return;
- const r=await attempt(async()=>mode==='block'&&k[0]==='a'?blockChart(c,+k[1]):make({c,k},mode).id);
- if(r)go(r,mode==='block'&&k[0]==='a'?posOf('p'+k[2],true):40);else render();
+ const r=await attempt(async()=>k[0]==='a'?makeOwn(c,k).id:make({c,k},mode).id);
+ if(r)go(r);else render();
 }
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch{toast('Copying was blocked. Select the text and copy it by hand.')}}
 const outline=c=>[`# ${nameOf(c)}`,...EIGHT.flatMap(i=>{const a=EIGHT.map(j=>text(c,'a'+i+j)).filter(Boolean),p=text(c,'p'+i);return p||a.length?['',`## ${p||term('p')+' '+(i+1)}`,...a.map(t=>'- '+t)]:[]})].join('\n');
@@ -289,7 +287,7 @@ const DO={
  async relink(b){if($('#dlg').open)$('#dlg').close();const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
   if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else{render();if(r&&!ui.words)toast(shares(S.charts[id]))}},
  drill(b){return drill(b.dataset.v)},
- async zoom(){const k=keyAt(sel),r=await blockChart(ui.chart,+k[1]);if(r)go(r,posOf('p'+k[2],true))},
+ async zoom(){const k=keyAt(sel),c=ui.chart,had=chartsAt(c,'p'+k[1]).find(b=>b.link==='block'),r=had?had.id:await attempt(()=>blockChart(c,+k[1]));if(r)go(r,posOf('p'+k[2],true))},
  colour(b){edit({c:b.dataset.v});drawPanel()},
  stage(b){edit({s:+b.dataset.v});drawPanel()},
  clear(){edit({t:'',n:'',h:'',c:'',s:0,l:[],w:[]});drawPanel()},
@@ -390,7 +388,7 @@ async function sync(){
   const go=async()=>{
    readLink();if(!link.on)return;
    if(link.kind==='drive'){await drive.use(link.account);const p=drive.person();if(p&&(p.photo!==link.photo||p.name!==link.name)){link.photo=p.photo;link.name=p.name;saveLink();refresh()}}
-   await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){letGo();past=[];future=[];$('#toast').hidden=true;refresh()}}});
+   await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){letGo();if(joinRings())save();past=[];future=[];$('#toast').hidden=true;refresh()}}});
   };
   await(navigator.locks?navigator.locks.request('harada',go):go()); // one tab at a time
   setStatus(link.on?'ok':'off');
@@ -684,6 +682,7 @@ $('#side').innerHTML=`<input id="find" type="search" placeholder="Search squares
 $('#install').hidden=!!installed();
 hooks.ask=ask;
 readLink();if(link.on)status='busy';
+if(joinRings())save();
 render();
 if(notice)toast(notice);
 addEventListener('compositionstart',()=>composing=true);addEventListener('compositionend',()=>composing=false);
