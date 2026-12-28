@@ -304,3 +304,16 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 .sq.f6{background:light-dark(color-mix(in oklab,var(--c) 9%,#f1f0f2),color-mix(in oklab,var(--c) 14%,#1f1d23));color:var(--mute)}
 .sq.f6 .feel svg{color:var(--mute)}.sq.f6 svg,.sq.f6 i{opacity:.75}
 .sq.f4.p .feel,.sq.f4.g .feel{bottom:12%}.one .sq.f4:has(.in) .in{bottom:31%}.one .sq.f4:has(.in)>span{margin-bottom:30px}
+
+/* Feelings from further in sit in their own little capsule beside the square's own */
+.sq .feel{align-items:center;gap:3px}.sq .feel>span{display:flex}
+.within{display:flex;gap:1px;padding:1px 3px;border-radius:9px;background:var(--bg);box-shadow:0 0 0 1px color-mix(in oklab,var(--ink) 30%,transparent)}
+.sq .feel .within svg{color:var(--ink)!important;opacity:1}
+.sq .within svg{width:max(9px,1.3cqw);height:max(9px,1.3cqw)}.one .sq .within{padding:2px 5px;gap:3px}.one .sq .within svg{width:15px;height:15px}
+.li .within{flex:none;align-self:center;margin-left:auto}.li .within svg{width:14px;height:14px}
+#inside{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:4px 0 10px}
+#inside summary{display:flex;align-items:center;gap:10px;min-height:46px;cursor:pointer;font-weight:600;list-style:none}#inside summary::-webkit-details-marker{display:none}
+#inside summary small{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 11px}#inside summary span{display:flex;align-items:center;gap:3px}
+#inside summary svg{width:16px;height:16px}#inside .li:last-child{border-bottom:0}
+.within .love{fill:var(--accent)}.sq .feel .within .love,.li .within .love{color:var(--accent)!important}
+.one .sq:has(.in):has(.within) .in{bottom:28%}.one .sq:has(.in):has(.within)>span{margin-bottom:26px}.one .sq.f4:has(.in):has(.within) .in{bottom:33%}

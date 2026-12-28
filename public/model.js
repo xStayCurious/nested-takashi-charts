@@ -237,3 +237,23 @@ export async function putInside(c,a,b){
  const at=r.at||[makeOwn(c,b).id,'p0'];
  return await relocate(c,a,at)?at:null;
 }
+
+/* ---------- Feelings beneath a square ----------
+   Returns a lookup: (chart, key) -> Map of everything felt inside that square, however many charts down.
+   It indexes the charts once and remembers each answer, so make a new one after any change. */
+export function feelingsWithin(){
+ const at=new Map(),memo=new Map(),id=(c,k)=>addr(c,k).join();
+ for(const x of all())if(x.parent){const q=id(x.parent.c,x.parent.k);at.set(q,[...at.get(q)||[],x])}
+ const own=(c,k,out)=>{const v=cell(c,k),[a,b]=addr(c,k),q=a+','+b;
+  if(v.s)out.set(q,{n:v.s,c:a,k:b,t:v.t});
+  (v.w||[]).forEach((p,i)=>p.f&&out.set(q+','+i,{n:p.f,c:a,k:b,t:p.t||'Path '+(i+1),i,of:v.t}))};
+ const inside=(c,k)=>{
+  const q=id(c,k);if(memo.has(q))return memo.get(q);
+  const out=new Map(),[a,b]=addr(c,k),charts=at.get(q)||[],next=[];memo.set(q,out);
+  if(b[0]==='p')next.push(...EIGHT.map(i=>[a,'a'+b[1]+i]));
+  if(b[0]==='a')for(const x of at.get(id(a,'p'+b[1]))||[])if(x.link==='block')next.push(...EIGHT.map(i=>[x.id,'a'+b[2]+i]));
+  for(const x of charts){if(x.link==='none')own(x.id,'g',out);next.push(...EIGHT.map(i=>[x.id,'p'+i]))}
+  for(const[y,j]of next){own(y,j,out);for(const[w,f]of inside(y,j))out.set(w,f)}
+  return out};
+ return inside;
+}
