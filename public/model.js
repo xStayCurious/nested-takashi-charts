@@ -210,10 +210,24 @@ export async function relocate(c,k,[x,to]){
  if(deep)under.forEach(([w,ks],i)=>{const q='a'+home[1][1]+i;put(home[0],q,w);for(const y of ks)y.parent={c:home[0],k:q}});
  return true;
 }
+/* A square has one inside: its own chart and the 3×3 around it, one level in, are the same eight squares.
+   A new chart joins that 3×3 straight away if its parent's chart exists; otherwise joinRings() does it later. */
+export function makeOwn(c,k){const r=k[0]==='a'&&ring(c,k);return r?make({c:r[0],k:'p'+k[2]},'block'):make({c,k},'goal')}
+/* Join up charts that were made apart from a 3×3 nobody has written in. Returns whether anything changed. */
+export function joinRings(){
+ let did=false;
+ for(const x of all()){
+  if(x.link!=='goal'||x.parent?.k[0]!=='a')continue;
+  const{c,k}=x.parent,r=ring(c,k);if(!r||around(c,k).length||chartsAt(c,k).some(y=>y.link==='block'))continue;
+  const mine=EIGHT.map(i=>x.cells['p'+i]);
+  EIGHT.forEach(i=>delete x.cells['p'+i]);x.parent={c:r[0],k:'p'+k[2]};x.link='block';
+  mine.forEach((v,i)=>v&&put(x.id,'p'+i,v));did=true;
+ }
+ return did;
+}
 /* Returns where it ended up, or null. */
 export async function putInside(c,a,b){
  const r=roomIn(c,b);if(!canEnter(c,a,b)||r.full)return null;
- const link=S.prefs.linkDefault?'goal':'none';let at=r.at;
- if(!at){const x=make({c,k:b},link);if(link==='none')put(x.id,'g',{t:text(c,b)});at=[x.id,'p0']}
+ const at=r.at||[makeOwn(c,b).id,'p0'];
  return await relocate(c,a,at)?at:null;
 }

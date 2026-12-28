@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -115,6 +115,20 @@ test('putting a square inside another carries everything beneath it',async()=>{
  assert.deepEqual(await putInside('life','a11','a10'),[at[0],'p1']); // the next free one
  assert.deepEqual(roomIn('life','p1').at,['life','a11']);assert.equal(canEnter('life','a12','p1'),false);assert.equal(roomIn('life','p2').full,true);
 });
+test('a square\u2019s own chart and the 3x3 around it are the same squares',async()=>{
+ const start=()=>{setS(example());delete S.charts.health;const x=make({c:'life',k:'a51'},'goal');put(x.id,'p0',{t:'Arabic',n:'why'});put(x.id,'a00',{t:'Alphabet'});return x.id};
+ const id=start();assert.equal(joinRings(),false); // nothing to join until the area has a chart
+ const e=await blockChart('life',5);assert.equal(joinRings(),true);
+ assert.equal(cell(e,'a10').t,'Arabic');assert.equal(cell(id,'p0').n,'why');assert.equal(cell(id,'a00').t,'Alphabet');assert.equal(cell(id,'g').t,'Speak a second language');
+ assert.equal(joinRings(),false);assert.deepEqual(clone(normalise(S)).charts,clone(S.charts));
+ put(e,'a11',{t:'Latin'});assert.equal(cell(id,'p1').t,'Latin');
+ const n=makeOwn('life','a52');put(n.id,'p3',{t:'x'});assert.equal(cell(e,'a23').t,'x'); // made later, joined at once
+ await relink(id,'goal');assert.equal(joinRings(),false); // someone's own choice to part them is kept
+ const other=start(),f=await blockChart('life',5);put(f,'a10',{t:'Already here'});assert.equal(joinRings(),false);assert.equal(cell(other,'p0').t,'Arabic');
+ // two devices joining the same charts agree
+ start();await blockChart('life',5);const io=remote(),A=device(S),B=device(S);await sync(io,A);await sync(io,B);
+ on(A,joinRings);on(B,joinRings);for(const d of[A,B,A])await sync(io,d);assert.deepEqual(texts(A.s),texts(B.s));assert.match(JSON.stringify(A.s.charts),/Arabic/);
+});
 test('random moves never lose or repeat a word',async()=>{
  let seed=3;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
  const said=()=>Object.values(S.charts).flatMap(x=>Object.entries(x.cells).filter(([k])=>x.link==='none'?k!=='g':true).map(([,v])=>v.t)).filter(Boolean).sort();
@@ -124,6 +138,7 @@ test('random moves never lose or repeat a word',async()=>{
   for(let i=0;i<25;i++){const ids=Object.keys(S.charts),c=ids[rnd(ids.length)],a=keyAt(rnd(81)),b=keyAt(rnd(81));
    if(canEnter(c,a,b)&&!roomIn(c,b).full){if(await putInside(c,a,b))moved++}
    else if(a!==b&&a[0]==='a'&&b[0]==='a'&&isFree(c,b)&&await relocate(c,a,[c,b]))moved++;
+   if(rnd(4)===0)joinRings();
    assert.deepEqual(said(),words,`run ${run} step ${i} ${c} ${a} ${b}`);
    assert.deepEqual(clone(normalise(S)).charts,clone(S.charts),'links stay valid');
    for(const x of Object.values(S.charts))if(x.parent)assert(x.parent.c in S.charts);
