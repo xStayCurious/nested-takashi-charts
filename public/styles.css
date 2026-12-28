@@ -147,3 +147,18 @@ dialog form{display:grid;gap:16px}
 .row a.go,a.btn{color:inherit;text-decoration:none;min-height:40px}
 a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
 .page{overflow:auto;padding:clamp(24px,5vw,64px) 18px}.page article{max-width:660px;margin:auto}.page article>*+*{margin-top:14px}.page h2{margin-top:36px;font-size:24px}.page h3{margin-top:24px;font-size:17px;color:var(--ink)}.page a{color:var(--accent)}
+.pips{position:absolute;bottom:7%;left:50%;transform:translateX(-50%);display:flex;gap:2px}.pips u{width:max(4px,.62cqw);height:max(4px,.62cqw);border-radius:50%;border:1px solid;opacity:.75}.pips u.on{background:currentColor}
+.one .pips u{width:7px;height:7px}
+.read{max-width:1040px;font-size:17px}
+.read .n{color:var(--mute);white-space:pre-line;margin-top:4px;overflow-wrap:break-word}
+.read>.n{font-size:19px;max-width:62ch;margin-bottom:26px}
+.cols{columns:2 340px;column-gap:44px}
+.read section{break-inside:avoid;margin-bottom:34px}
+.read h2{font-size:22px;line-height:1.2;font-weight:900;padding-bottom:7px;border-bottom:4px solid var(--c);overflow-wrap:break-word}
+.read ul{margin:10px 0 0;padding:0;list-style:none}
+.read li{padding:5px 0;line-height:1.4;overflow-wrap:break-word}
+.read li ul{margin:4px 0 4px 2px;padding-left:14px;border-left:2px solid color-mix(in oklab,var(--c) 45%,transparent);font-size:16px;color:var(--mute)}
+.read li li{padding:2px 0}
+.read small{white-space:nowrap;margin-left:6px}.read small .dot{display:inline-block;width:9px;height:9px}
+.read .open{border:0;background:none;padding:2px 6px;min-height:30px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.read section>.open{padding-left:0}

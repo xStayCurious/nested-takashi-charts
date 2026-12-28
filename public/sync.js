@@ -5,7 +5,7 @@ import {S,setS,defaults,normalise,cell,put,uid,isExample,EIGHT} from './model.js
 import {toFiles,parseFile,mirrored,horizonToken,hash,SETTINGS,THOUGHTS} from './markdown.js';
 
 const KEYS=['g',...EIGHT.map(i=>'p'+i),...EIGHT.flatMap(i=>EIGHT.map(j=>'a'+i+j))];
-const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase()]:['','','',''];
+const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0]:['','','','',0];
 const eq=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 const three=(l,r,b)=>l===r||r===b?l:l===b?r:undefined;
 
@@ -17,8 +17,8 @@ function mergeCell(l,r,b){
  if(t===undefined){t=L[0]||R[0];if(L[0]&&R[0])extra='Other version: '+R[0]}
  if(n===undefined)n=L[1].includes(R[1])?L[1]:R[1].includes(L[1])?R[1]:L[1]+'\n\n'+R[1];
  if(extra&&!n.includes(extra))n=(n?n+'\n\n':'')+extra;
- const h=three(L[2],R[2],B[2])??L[2],c=three(L[3],R[3],B[3])??L[3];
- if(t)o.t=t;if(n)o.n=n;if(h)o.h=h;if(c)o.c=c;
+ const h=three(L[2],R[2],B[2])??L[2],c=three(L[3],R[3],B[3])??L[3],s=three(L[4],R[4],B[4])??L[4];
+ if(t)o.t=t;if(n)o.n=n;if(h)o.h=h;if(c)o.c=c;if(s)o.s=s;
  return o;
 }
 const meta=p=>JSON.stringify([p.parentId||'',p.k||'',p.link]);
@@ -64,7 +64,7 @@ export function reconcile(remote,base={},{mergeCopies=false}={}){
  if(rs&&!(bs&&base[SETTINGS].text===R.get(SETTINGS).text)){
   changed=true;
   const pick=(l,r,b)=>bs?three(l,r,b)??l:r;
-  for(const k of['palette','shape','size','look','linkDefault'])S.prefs[k]=pick(S.prefs[k],rs.prefs[k],bs?.prefs[k]);
+  for(const k of['palette','shape','size','look','linkDefault','progress','readFirst'])S.prefs[k]=pick(S.prefs[k],rs.prefs[k],bs?.prefs[k]);
   for(const k of['g','p','a'])S.prefs.terms[k]=pick(S.prefs.terms[k],rs.prefs.terms[k],bs?.prefs.terms[k]);
   const by=l=>new Map((l||[]).map(h=>[h.id,h])),lm=by(S.horizons),rm=by(rs.horizons),bm=by(bs?.horizons);
   if(!bs&&JSON.stringify(S.horizons)===JSON.stringify(defaults().horizons))S.horizons=rs.horizons;

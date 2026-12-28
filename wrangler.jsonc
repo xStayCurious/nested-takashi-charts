@@ -1,6 +1,10 @@
 {
-  // Cloudflare serves the public folder as is. There is no build step and no server code.
-  "name": "nested-harada-charts",
+  "name": "nehacha",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" }
+  // The app itself is plain files. Only /api/ runs code, to keep people signed in to Google.
+  "main": "worker/index.js",
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  // The client ID is public. The client secret is NOT: add it in the dashboard as a secret
+  // named GOOGLE_CLIENT_SECRET, never here. See docs/setup.md.
+  "vars": { "GOOGLE_CLIENT_ID": "" }
 }

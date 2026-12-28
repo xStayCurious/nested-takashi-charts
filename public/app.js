@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,STAGES,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -20,12 +20,14 @@ if(!S)setS(example());
 let ui={chart:'',view:innerWidth<700?'one':'full',page:'chart',folded:[],hz:''};
 try{const u=JSON.parse(store.load(VIEW)||'{}');
  if(typeof u.chart==='string')ui.chart=u.chart;
- if(['full','one','out'].includes(u.view))ui.view=u.view;
+ if(['full','one','out','read'].includes(u.view))ui.view=u.view;
+ // Back after a break: open for reading, if that's how they like it.
+ if(u.seen&&Date.now()-u.seen>30*60000&&S.prefs.readFirst&&!isExample())ui.view='read';
  if(Array.isArray(u.folded))ui.folded=u.folded}catch{}
 let sel=40,wantLink=S.prefs.linkDefault,query='';
 const keep=()=>{try{store.save(DATA,JSON.stringify(S));saveOk=true}catch{saveOk=false}};
 const save=()=>{keep();soon()};
-const saveUi=()=>{try{store.save(VIEW,JSON.stringify({chart:ui.chart,view:ui.view,folded:ui.folded}))}catch{}};
+const saveUi=()=>{try{store.save(VIEW,JSON.stringify({chart:ui.chart,view:ui.view,folded:ui.folded,seen:Date.now()}))}catch{}};
 addEventListener('storage',e=>{if(e.key===DATA&&e.newValue)try{setS(normalise(JSON.parse(e.newValue)));refresh()}catch{}});
 
 /* ---------- Undo ---------- */
@@ -53,10 +55,11 @@ const NEST='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-wi
 const term=k=>S.prefs.terms[k[0]];
 const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do="${act}" data-v="${v}" aria-pressed="${v===on}">${l}</button>`).join('')}</div>`;
 
+const pips=n=>S.prefs.progress&&n?`<em class="pips" title="${STAGES[n]}">${[1,2,3].map(i=>`<u${i<=n?' class="on"':''}></u>`).join('')}</em>`:'';
 function square(pos){
  const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length;
  const cls=['sq',k[0],(v.t||'').length>24&&'long',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
- return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" draggable="${k!=='g'}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':''))}"><span>${esc(v.t||'')}</span>${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}</div>`;
+ return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" draggable="${k!=='g'}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':''))}"><span>${esc(v.t||'')}</span>${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${pips(v.s)}</div>`;
 }
 const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).join('')}</div>`;
 
@@ -65,7 +68,7 @@ function drawChart(){
  for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
  let h=`<div class="top"><button id="menu" data-do="nav">Charts</button><nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
  <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
- <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline']],ui.view)}</div>`;
+ <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}</div>`;
  if(x.parent){
   const from=text(x.parent.c,x.parent.k)||'an empty square';
   const say={none:`Separate from “${esc(from)}”. Edits stay here.`,goal:`The centre square is shared with “${esc(from)}”.`,block:`The centre 3×3 is shared with “${esc(from)}” in the parent. Edit either one.`}[x.link];
@@ -74,9 +77,22 @@ function drawChart(){
  if(ui.view==='full')h+=`<div class="wrap full"><div class="scroll"><div><div class="grid">${[0,1,2,3,4,5,6,7,8].map(block).join('')}</div></div></div></div>`;
  else if(ui.view==='one'){const b=sel/9|0;
   h+=`<div class="wrap one">${block(b)}</div><div class="map" aria-label="Choose a 3×3">${[0,1,2,3,4,5,6,7,8].map(i=>{const k=i===4?'g':'p'+ringOf(i);return`<button data-do="block" data-v="${i}" aria-pressed="${i===b}" style="${paint(c,k)}">${esc(i===4?'Centre':text(c,k)||term(k)+' '+(ringOf(i)+1))}</button>`}).join('')}</div>`}
+ else if(ui.view==='read')h+=drawRead(c);
  else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
   h+=`<div class="out">${EIGHT.map(i=>`<section>${li('p'+i,'hd')}${EIGHT.map(j=>li('a'+i+j)).join('')}</section>`).join('')}<button data-do="copyout">Copy outline</button></div>`}
  return h;
+}
+/* The whole chart as a page: only what has been written, with nested squares under the ones they grew from. */
+function drawRead(c){
+ const say=n=>n?`<p class="n">${esc(n)}</p>`:'';
+ const tags=(v,k)=>{const h=S.horizons.find(h=>h.id===v.h),o=chartsAt(c,k).filter(x=>x.id!==c);
+  return(h?` <small><span class="dot o" style="--c:${h.color}"></span> ${esc(h.name)}</small>`:'')+(S.prefs.progress&&v.s?` <small>${STAGES[v.s]}</small>`:'')+(o.length?` <button class="open" data-do="go" data-id="${o[0].id}" aria-label="Open the chart for ${esc(v.t||'this square')}">Open chart</button>`:'')};
+ const parts=EIGHT.map(i=>{
+  const p=cell(c,'p'+i),deep=chartsAt(c,'p'+i).find(x=>x.link==='block'&&isAt(x,c,'p'+i));
+  const items=EIGHT.map(j=>{const k='a'+i+j,v=cell(c,k),sub=deep?EIGHT.map(q=>text(deep.id,'a'+j+q)).filter(Boolean):[];
+   return v.t||v.n||sub.length?`<li><span>${esc(v.t||'Untitled')}</span>${tags(v,k)}${say(v.n)}${sub.length?`<ul>${sub.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</li>`:''}).join('');
+  return p.t||p.n||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
+ return`<article class="read">${say(cell(c,'g').n)}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
 }
 const bar=t=>`<div class="top"><button id="menu" data-do="nav">Charts</button><span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
 function drawThoughts(){
@@ -119,7 +135,7 @@ function preview(k,on){
 }
 function drawPanel(){
  const p=$('#panel');
- p.hidden=ui.page!=='chart';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
+ p.hidden=ui.page!=='chart'||ui.view==='read';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
  if(p.hidden)return;
  const c=ui.chart,k=keyAt(sel),v=cell(c,k),list=chartsAt(c,k),x=S.charts[c];
  const where=k==='g'?'Centre of this chart':k[0]==='p'?`${term(k)} ${+k[1]+1} of 8`:`${term(k)} in ${text(c,'p'+k[1])||term('p')+' '+(+k[1]+1)}`;
@@ -140,6 +156,7 @@ function drawPanel(){
  <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${free}${d}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
+ ${S.prefs.progress?`<div><small>Where it stands</small><div class="seg">${STAGES.map((l,i)=>`<button data-do="stage" data-v="${i}" aria-pressed="${(v.s||0)===i}">${l||'Not set'}</button>`).join('')}</div></div>`:''}
  <div><small>Colour${k[0]==='p'?' for this 3×3':''}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${colour(c,k)}"></div></div>
  <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Swap</button>'}<button data-do="delchart">Delete chart</button></div>`;
 }
@@ -171,7 +188,9 @@ const sheet=on=>document.body.classList.toggle('sheet',on);
 function go(id,pos=40,from=.94){ui.chart=id;ui.page='chart';sel=pos;wantLink=S.prefs.linkDefault;document.body.classList.remove('nav');sheet(false);$('#main').style.setProperty('--from',from);render(true);$('#main').scrollTop=0}
 function select(pos,open=true){sel=pos;$('#main').classList.add('still');wantLink=S.prefs.linkDefault;drawMain();drawPanel();if(open)sheet(true);$(`#main [data-pos="${pos}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'})}
 function edit(patch,tag){const c=ui.chart,k=keyAt(sel);mark(tag&&tag+c+k);$('#main').classList.add('still');put(c,k,{...cell(c,k),...patch});save();drawMain();drawTree()}
-function writeHere(){sheet(true);const t=$('#title');t.focus();t.setSelectionRange(t.value.length,t.value.length)}
+/* Reading has no panel to write in, so step out of it first. */
+function toEdit(){if(ui.view==='read'){ui.view=innerWidth<700?'one':'full';render()}}
+function writeHere(){toEdit();sheet(true);const t=$('#title');t.focus();t.setSelectionRange(t.value.length,t.value.length)}
 async function drill(mode){
  const c=ui.chart,k=keyAt(sel);
  if(k==='g')return;
@@ -188,16 +207,17 @@ const DO={
  fold(b){const i=b.dataset.id;ui.folded=ui.folded.includes(i)?ui.folded.filter(x=>x!==i):[...ui.folded,i];drawTree();saveUi()},
  page(b){ui.page=b.dataset.v;document.body.classList.remove('nav');sheet(false);render()},
  hz(b){ui.hz=b.dataset.id;ui.page='hz';document.body.classList.remove('nav');sheet(false);render()},
- view(b){ui.view=b.dataset.v;render()},
+ view(b){ui.view=b.dataset.v;if(ui.view==='read')sheet(false);render()},
  block(b){sel=b.dataset.v*9+4;sheet(false);render()},
  pick(b){select(posOf(b.dataset.k,true))},
- jump(b){go(b.dataset.id,posOf(b.dataset.k,true));sheet(true)},
+ jump(b){if(ui.view==='read')ui.view=innerWidth<700?'one':'full';go(b.dataset.id,posOf(b.dataset.k,true));sheet(true)},
  async relink(b){const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
   if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else render()},
  drill(b){return drill(b.dataset.v)},
  async zoom(){const k=keyAt(sel),r=await blockChart(ui.chart,+k[1]);if(r)go(r,posOf('p'+k[2],true))},
  colour(b){edit({c:b.dataset.v});drawPanel()},
- clear(){edit({t:'',n:'',h:'',c:''});drawPanel()},
+ stage(b){edit({s:+b.dataset.v});drawPanel()},
+ clear(){edit({t:'',n:'',h:'',c:'',s:0});drawPanel()},
  new(){mark();const x=make(null,'none');save();go(x.id);writeHere()},
  async delchart(){const id=ui.chart,n=under(id).length,p=S.charts[id].parent;
   if(!await ask(`Delete “${nameOf(id)}”?`,n?`This also deletes ${n} nested ${n===1?'chart':'charts'}. Squares shared with a parent stay there.`:'Squares shared with a parent stay there.',[['','Cancel'],['y','Delete chart','main']]))return;
@@ -208,21 +228,22 @@ const DO={
  t2chart(b){mark();const t=S.inbox.find(t=>t.id===b.dataset.id),x=make(null,'none');x.cells.g={t:t.t};S.inbox=S.inbox.filter(y=>y!==t);save();go(x.id)},
  settings(){settings()},files(){filesDlg()},saving(){savingDlg()},
  closedlg(){$('#dlg').close()},
+ flag(b){mark();S.prefs[b.dataset.k]=!S.prefs[b.dataset.k];save();render();settings()},
  pref(b){mark();S.prefs[b.dataset.k]=b.dataset.v;save();render();settings()},
  hadd(){mark();S.horizons.push({id:uid(),name:'New horizon',color:'#7a7484'});save();render();settings()},
  hdel(b){mark();const id=b.dataset.id;S.horizons=S.horizons.filter(h=>h.id!==id);for(const x of all())for(const[k,v]of Object.entries(x.cells))if(v.h===id){delete v.h;if(!Object.keys(v).length)delete x.cells[k]}
   if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
  move(){moving=sel;sheet(false);toast('Now choose a square in the same 3×3 to swap with.')},
  download(){const a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(zip(toFiles().values()));
-  a.download=`harada-charts-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
+  a.download=`nehacha-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
  add(){bring(false)},replace(){bring(true)},
  connect(b){return connect(b.dataset.v)},
  reconnect(){return connect(link.kind)},
  syncnow(){return sync()},
- disconnect(){link.on=false;saveLink();drive.forget();setStatus('off');savingDlg()},
+ disconnect(){link.on=false;saveLink();if(link.kind==='drive')drive.forget();setStatus('off');savingDlg()},
  async forgetall(){
   if(!await ask('Clear this browser?',link.on||link.kind?'This removes your charts from this browser only. Files already saved elsewhere stay where they are, but any change not saved there yet is lost.':'Your charts are saved only in this browser, so this deletes them for good. Download them first if you want to keep them.',[['','Cancel'],['y','Clear this browser','main']]))return;
-  link={files:{}};clearTimeout(timer);for(const k of[DATA,VIEW,LINK,DATA+'.unreadable'])localStorage.removeItem(k);drive.forget();await folder.forget();location.reload()}
+  link={files:{}};clearTimeout(timer);for(const k of[DATA,VIEW,LINK,DATA+'.unreadable'])localStorage.removeItem(k);await drive.forget();await folder.forget();location.reload()}
 };
 const openDlg=h=>{document.body.classList.remove('nav');const d=$('#dlg'),y=d.scrollTop;d.innerHTML=h;if(!d.open)d.showModal();d.scrollTop=y};
 function settings(){const p=S.prefs;
@@ -230,6 +251,8 @@ function settings(){const p=S.prefs;
  <div><h3>Colours</h3>${Object.entries(PALETTES).map(([n,c])=>`<button type="button" class="pal" data-do="pref" data-k="palette" data-v="${n}" aria-pressed="${p.palette===n}"><b>${n}</b>${c.map(h=>`<i style="--c:${h}"></i>`).join('')}</button>`).join('')}</div>
  ${[['shape','Squares',Object.keys(SHAPES)],['size','Text size',Object.keys(SIZES)],['look','Appearance',['System','Light','Dark']]].map(([k,l,o])=>`<div><h3>${l}</h3><div class="seg">${o.map(v=>`<button type="button" data-do="pref" data-k="${k}" data-v="${v}" aria-pressed="${p[k]===v}">${v}</button>`).join('')}</div></div>`).join('')}
  <label class="check"><input type="checkbox" id="linkdefault" ${p.linkDefault?'checked':''}>Link the 3×3 by default when opening a square</label>
+ <label class="check"><input type="checkbox" id="readfirst" data-do="flag" data-k="readFirst" ${p.readFirst?'checked':''}>Open for reading when I come back</label>
+ <label class="check"><input type="checkbox" id="progress" data-do="flag" data-k="progress" ${p.progress?'checked':''}>Let me mark how far along a square is</label>
  <div><h3>What to call things</h3><div class="three">${[['g','Centre'],['p','The eight around it'],['a','The outer 64']].map(([k,l])=>`<label>${l}<input id="term-${k}" data-term="${k}" maxlength="30" value="${esc(p.terms[k])}"></label>`).join('')}</div></div>
  <div><h3>Horizons</h3>${S.horizons.map(h=>`<div class="hz"><input type="color" id="hc-${h.id}" data-hc="${h.id}" aria-label="Horizon colour" value="${h.color}"><input id="hn-${h.id}" data-hn="${h.id}" aria-label="Horizon name" maxlength="60" value="${esc(h.name)}"><button type="button" class="bare" data-do="hdel" data-id="${h.id}">Remove</button></div>`).join('')}<button type="button" style="margin-top:8px" data-do="hadd">Add horizon</button></div>
  <div class="btns"><button type="button" class="main" data-do="closedlg">Done</button></div></form>`)}
@@ -277,11 +300,12 @@ async function sync(){
  if(composing)return soon();
  busy=true;
  try{
-  if(link.kind==='folder'?!await folder.ready():!drive.signedIn())return setStatus('ask');
+  if(link.kind==='folder'&&!await folder.ready())return setStatus('ask');
   if(link.kind==='drive'&&!navigator.onLine)return setStatus('offline');
   setStatus('busy');
   const go=async()=>{
    readLink();if(!link.on)return;
+   if(link.kind==='drive')await drive.use(link.account);
    await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){past=[];future=[];$('#toast').hidden=true;refresh()}}});
   };
   await(navigator.locks?navigator.locks.request('harada',go):go()); // one tab at a time
@@ -295,31 +319,40 @@ async function sync(){
 async function connect(kind){
  const back=link.on&&link.kind===kind&&status==='ask';
  try{
-  let account='folder';
-  if(kind==='drive'){await drive.signIn(link.kind==='drive'?back&&link.account:'');account=await drive.account()}
+  if(kind==='drive')await drive.signIn(back&&link.account); // with the server this leaves the page; see arrived()
   else if(!(back&&await folder.allow()))await folder.pick();
-  if(kind==='drive'&&link.kind==='drive'&&link.account!==account&&!isExample()){
-   const a=await ask('This is a different Google account',`The charts in this browser were saved with ${link.account}. What should happen to them in ${account}?`,[['','Cancel'],['fresh','Leave them out'],['add','Add them','main']]);
-   if(!a){drive.forget();return setStatus(link.on?'ask':'off')}
-   if(a==='fresh'){setS({...example(),prefs:S.prefs});past=[];future=[];keep();ui.chart=''}
-  }
-  link=link.kind===kind&&link.account===account?{...link,on:true}:{on:true,kind,account,files:{}};
-  link.label=kind==='folder'?folder.label():account;saveLink();
-  render();await sync();
-  if(status==='ok'){toast('Connected. Your charts now save to '+place()+'.')}
- }catch(e){if(e.name!=='AbortError'){problem=e.message;if($('#dlg').open&&$('#where'))savingDlg();else toast(e.message)}}
+  await connected(kind);
+ }catch(e){trouble(e)}
+}
+function trouble(e){if(e.name==='AbortError')return;problem=e.message;if($('#dlg').open&&$('#where'))savingDlg();else toast(e.message)}
+async function connected(kind){
+ const account=kind==='drive'?await drive.account():'folder';
+ if(kind==='drive'&&link.kind==='drive'&&link.account!==account&&!isExample()){
+  const a=await ask('This is a different Google account',`The charts in this browser were saved with ${link.account}. What should happen to them in ${account}?`,[['','Cancel'],['fresh','Leave them out'],['add','Add them','main']]);
+  if(!a){await drive.forget();return setStatus(link.on?'ask':'off')}
+  if(a==='fresh'){setS({...example(),prefs:S.prefs});past=[];future=[];keep();ui.chart=''}
+ }
+ link=link.kind===kind&&link.account===account?{...link,on:true}:{on:true,kind,account,files:{}};
+ link.label=kind==='folder'?folder.label():account;saveLink();
+ render();await sync();
+ if(status==='ok')toast('Connected. Your charts now save to '+place()+'.');
+}
+/* Back from Google's sign-in page. */
+async function arrived(result){
+ history.replaceState(null,'',location.pathname);
+ try{await drive.prepare();if(result!=='ok')throw Error(drive.PROBLEMS[result]||drive.PROBLEMS.failed);await connected('drive')}catch(e){setStatus(link.on?'ask':'off');trouble(e)}
 }
 function savingDlg(){
- if(drive.available)drive.prepare().catch(()=>{});
+ if(!drive.mode)drive.prepare().then(()=>{if(drive.mode&&$('#dlg').open&&$('#where'))savingDlg()},()=>{});
  const on=link.on,when=link.last?new Date(link.last).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
  const url=on&&link.kind==='drive'&&drive.folderLink();
  openDlg(`<form data-stay id="where"><h2>Where your charts are saved</h2>
- ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Harada charts” folder of <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
+ ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Nehacha” folder of <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
   <p class="mute">${esc(said())}${when?'. Last saved '+esc(when):''}</p>`
  :'<p>Only in this browser for now. Connect a place below and every chart is also kept there as a readable Markdown file.</p>'}
  ${problem?`<p role="alert"><b>${esc(problem)}</b></p>`:''}
  ${on?`<div class="btns" style="justify-content:flex-start">${status==='ask'?'<button type="button" class="main" data-do="reconnect">Reconnect</button>':'<button type="button" class="main" data-do="syncnow">Save now</button>'}${url?`<a class="btn" href="${url}" target="_blank" rel="noopener">Open the folder</a>`:''}<button type="button" data-do="disconnect">Disconnect</button></div>`
- :`<div><h3>Google Drive</h3><p>Use the same charts on your phone and computer. The app can only see files it created, not the rest of your Drive.</p><p style="margin-top:8px"><button type="button" class="main" data-do="connect" data-v="drive" ${drive.available?'':'disabled'}>Connect Google Drive</button></p>${drive.available?'':'<p class="mute">Not set up on this site yet. The site owner needs to add a Google client ID.</p>'}</div>
+ :`<div><h3>Google Drive</h3><p>Use the same charts on your phone and computer. The app can only see files it created, not the rest of your Drive.</p><p style="margin-top:8px"><button type="button" class="main" data-do="connect" data-v="drive" ${drive.mode?'':'disabled'}>Connect Google Drive</button></p>${drive.mode?'':'<p class="mute">Not available right now. If this is your site, see docs/setup.md to turn it on.</p>'}</div>
   ${folder.available?'<div><h3>A folder on this computer</h3><p>Works with Obsidian, Dropbox, Syncthing or anything else that uses files.</p><p style="margin-top:8px"><button type="button" data-do="connect" data-v="folder">Choose a folder</button></p></div>':''}`}
  <div class="btns" style="justify-content:space-between"><button type="button" class="bare" data-do="forgetall">Clear this browser</button><button type="button" data-do="closedlg">Done</button></div></form>`)}
 
@@ -406,10 +439,9 @@ readLink();if(link.on)status='busy';
 render();
 if(notice)toast(notice);
 addEventListener('compositionstart',()=>composing=true);addEventListener('compositionend',()=>composing=false);
-if(link.on){
- if(link.kind==='folder')await folder.restore();else drive.prepare().catch(()=>{});
- sync();
-}
+const from=new URLSearchParams(location.search).get('google');
+if(link.kind==='folder')await folder.restore();
+if(from)arrived(from);else sync();
 document.addEventListener('visibilitychange',()=>sync());
 addEventListener('online',()=>sync());
 setInterval(()=>{if(!document.hidden&&status!=='ask')sync()},60000);

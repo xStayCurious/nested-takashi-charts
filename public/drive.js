@@ -3,43 +3,83 @@
 import {GOOGLE_CLIENT_ID} from './config.js';
 
 const SCOPE='https://www.googleapis.com/auth/drive.file',API='https://www.googleapis.com/',TOKEN='harada.google';
-const FOLDER='Harada charts',MIME='application/vnd.google-apps.folder';
-export const available=!!GOOGLE_CLIENT_ID;
+const FOLDER='Nehacha',MIME='application/vnd.google-apps.folder';
+
 export class NeedsSignIn extends Error{}
+const again=()=>new NeedsSignIn('Sign in to Google again');
 
-let loading;
-export const prepare=()=>loading??=new Promise((ok,no)=>{
- const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';
- s.onload=ok;s.onerror=()=>{loading=undefined;s.remove();no(Error('Google sign-in could not load. Check your connection or ad blocker.'))};
- document.head.append(s)});
+/* 'server': the Worker keeps people signed in. 'popup': plain file hosting, about an hour at a time. */
+export let mode=null;
+let checking;
+export const prepare=()=>checking??=(async()=>{
+ const r=await fetch('api/google',{cache:'no-store'});
+ const ready=r.ok&&/json/.test(r.headers.get('Content-Type')||'')&&(await r.json()).ready;
+ mode=ready?'server':GOOGLE_CLIENT_ID?'popup':null;
+ if(mode==='popup')await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';
+  s.onload=ok;s.onerror=()=>{s.remove();no(Error('Google sign-in could not load. Check your connection or ad blocker.'))};document.head.append(s)});
+})().catch(e=>{checking=undefined;throw e});
 
-// The pass lasts about an hour and is kept for this tab only.
-const token=()=>{try{const t=JSON.parse(sessionStorage.getItem(TOKEN));return t&&t.until>Date.now()?t.value:null}catch{return null}};
-export const signedIn=()=>!!token();
-export const forget=()=>{try{sessionStorage.removeItem(TOKEN)}catch{}};
+/* The pass lasts about an hour, is kept for this tab only, and is tied to one account so that
+   switching accounts in another tab can never mix two people's charts. */
+let owner='';
+const stored=()=>{try{const t=JSON.parse(sessionStorage.getItem(TOKEN));return t&&t.until>Date.now()?t:null}catch{return null}};
+async function keep(value,seconds){
+ const r=await fetch(API+'drive/v3/about?fields=user(emailAddress)',{headers:{Authorization:'Bearer '+value}});
+ if(!r.ok)throw Error(`Google Drive answered with an error (${r.status}).`);
+ const t={value,until:Date.now()+(seconds-120)*1000,account:(await r.json()).user.emailAddress};
+ sessionStorage.setItem(TOKEN,JSON.stringify(t));return t;
+}
+const drop=()=>{try{sessionStorage.removeItem(TOKEN)}catch{}};
+let renewing;
+const renew=()=>renewing??=(async()=>{
+ await prepare();
+ if(mode!=='server')throw again();
+ const r=await fetch('api/google/token',{method:'POST'});
+ if(r.status===401)throw again();
+ if(!r.ok)throw Error('Google could not be reached. Trying again soon.');
+ const t=await r.json();return keep(t.access_token,t.expires_in);
+})().finally(()=>{renewing=undefined});
+async function token(){
+ let t=stored();
+ if(!t||owner&&t.account!==owner)t=await renew();
+ if(owner&&t.account!==owner)throw again();
+ return t.value;
+}
+/* Check there is a working pass for this account, renewing it quietly if possible. */
+export async function use(account){owner=account;await token()}
+/* Who has just signed in. */
+export async function account(){owner='';if(mode==='server')drop();const t=stored()||await renew();return owner=t.account}
+export async function forget(){drop();if(mode!=='popup')await fetch('api/google/signout',{method:'POST'}).catch(()=>{})}
+
+/* Resolves once signed in. With the server the page leaves for Google and comes back with ?google=… */
 export async function signIn(email){
  await prepare();
+ if(mode==='server'){
+  const r=await fetch('api/google/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hint:email||''})});
+  if(!r.ok)throw Error('Google sign-in could not start. Try again.');
+  location.assign((await r.json()).url);return new Promise(()=>{});
+ }
  return new Promise((ok,no)=>{
   google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:SCOPE,prompt:email?'':'select_account',login_hint:email||undefined,
    callback:r=>{
-    if(r.error)return no(Error(r.error==='access_denied'?'Google Drive access was not allowed.':'Google sign-in failed: '+r.error));
-    if(!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE))return no(Error('Tick the Google Drive box when signing in so charts can be saved there.'));
-    sessionStorage.setItem(TOKEN,JSON.stringify({value:r.access_token,until:Date.now()+(r.expires_in-60)*1000}));ok()},
+    if(r.error)return no(Error(PROBLEMS[r.error==='access_denied'?'denied':'failed']));
+    if(!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE))return no(Error(PROBLEMS.scope));
+    keep(r.access_token,r.expires_in).then(ok,no)},
    error_callback:e=>no(Error(e.type==='popup_failed_to_open'?'The Google window was blocked. Allow pop-ups for this site and try again.':'The Google window was closed before finishing.'))
   }).requestAccessToken()});
 }
+export const PROBLEMS={denied:'Google Drive access was not allowed.',scope:'Tick the Google Drive box when signing in so charts can be saved there.',expired:'That sign-in took too long. Try again.',failed:'Google sign-in failed. Try again.'};
 async function call(path,opt={},tries=4){
- const t=token();if(!t)throw new NeedsSignIn('Sign in to Google again');
+ const t=await token();
  const r=await fetch(API+path,{...opt,headers:{...opt.headers,Authorization:'Bearer '+t}});
  if(r.ok)return r;
- if(r.status===401){forget();throw new NeedsSignIn('Sign in to Google again')}
+ if(r.status===401){drop();if(tries>3)return call(path,opt,3);throw again()} // one quiet renewal, then ask
  const body=await r.text();
  if(tries>1&&(r.status===429||r.status>=500||r.status===403&&/rateLimit/i.test(body))){await new Promise(f=>setTimeout(f,(5-tries)*1000+Math.random()*500));return call(path,opt,tries-1)}
  const e=Error(/storageQuota/i.test(body)?'Your Google Drive is full.':`Google Drive answered with an error (${r.status}).`);e.status=r.status;throw e;
 }
 const json=async(...a)=>(await call(...a)).json();
 const post=(path,method,body)=>json(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-export const account=async()=>(await json('drive/v3/about?fields=user(emailAddress)')).user.emailAddress;
 
 let folder;
 async function files(q,fields){

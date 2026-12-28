@@ -23,9 +23,9 @@ test('example survives a trip through Markdown',()=>{
  assert.deepEqual(strip(load(f)),strip(example()));
 });
 test('awkward text survives',()=>{
- const nasty=['(empty)','a {b}','{This year}','a -> [[X]]','back\\slash \\{','line one\nline two','<br>','# head','- item','> q','[ ] todo','{#aabbcc}','x\\','---'];
+ const nasty=['(empty)','a {b}','{This year}','a -> [[X]]','back\\slash \\{','line one\nline two','<br>','# head','- item','> q','[ ] todo','{#aabbcc}','{stage: just an idea}','x\\','---'];
  setS({...defaults(),charts:{}});const c=make(null,'none');
- nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',h:i%3?'h2':''}));
+ nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',s:i%4,h:i%3?'h2':''}));
  put(c.id,'p5',{c:'#112233'});
  const s=clone(S);assert.deepEqual(load([...toFiles().values()]).charts,s.charts);
 });
@@ -103,7 +103,7 @@ test('random edits on three devices always converge',async()=>{
     case 1:if(ids.length>2)delete S.charts[id];setS(normalise(S));break;
     case 2:if(S.charts[id].parent)await relink(id,['none','goal'][rnd(2)]);break;
     case 3:S.inbox.push({id:'t'+ ++n,t:'thought '+n});break;
-    default:put(id,k,rnd(5)?{t:['same','Same','other'][rnd(3)]+rnd(4),n:rnd(3)?'':'note '+n++,h:'h'+(1+rnd(4))}:{});
+    default:put(id,k,rnd(5)?{s:rnd(4),t:['same','Same','other'][rnd(3)]+rnd(4),n:rnd(3)?'':'note '+n++,h:'h'+(1+rnd(4))}:{});
    }
    d.s=S;if(rnd(2))await sync(io,d);
   }
