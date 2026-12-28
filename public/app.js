@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,STAGES,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,STAGES,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -38,7 +38,7 @@ function mark(tag=''){
  if(!tag||tag!==lastTag||now-lastAt>2500){past.push(JSON.stringify(S));if(past.length>80)past.shift();future=[]}
  lastTag=tag;lastAt=now;
 }
-function step(from,to){if(!from.length)return;to.push(JSON.stringify(S));setS(JSON.parse(from.pop()));lastTag='';save();render()}
+function step(from,to){if(!from.length)return;letGo();to.push(JSON.stringify(S));setS(JSON.parse(from.pop()));lastTag='';save();render()}
 
 /* Run an async change as one undo step, putting everything back if cancelled. */
 async function attempt(fn){
@@ -62,7 +62,9 @@ const ICONS={full:svg('<rect x="3" y="3" width="18" height="18" rx="2.5"/><path 
  out:svg('<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
  read:svg('<path d="M12 6.5C10 5 7 4.5 3 4.5v13.500c4 0 7 .5 9 2 2-1.500 5-2 9-2V4.500c-4 0-7 .5-9 2zM12 6.500V20"/>'),
  none:nine(()=>false),goal:nine(i=>i===4),block:nine(()=>true),
+ l:svg('<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),w:svg('<path d="M6 8v8"/><circle cx="6" cy="5" r="2.6" fill="currentColor"/><circle cx="6" cy="19" r="2.6"/><path d="M13 5h8M13 19h8"/>'),
  link:svg('<path d="M10 13.500a4.500 4.500 0 0 0 6.600.4l3-3a4.500 4.500 0 0 0-6.400-6.400l-1.300 1.300M14 10.500a4.500 4.500 0 0 0-6.600-.4l-3 3a4.500 4.500 0 0 0 6.400 6.400l1.300-1.300"/>')};
+const SWAP=svg('<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>'),INTO=svg('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v9M8.5 12.5L12 16l3.5-3.5"/>');
 const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do="${act}" data-v="${v}" aria-pressed="${v===on}"${ICONS[v]&&!ui.words?` class="pic" aria-label="${l}" title="${l}">${ICONS[v]}`:`>${l}`}</button>`).join('')}</div>`;
 const shares=x=>{const from=text(x.parent.c,x.parent.k)||'an empty square';
  return{none:`Separate from “${from}”. Edits stay here.`,goal:`The centre square is shared with “${from}”.`,block:`The centre 3×3 is shared with “${from}” in the parent. Edit either one.`}[x.link]};
@@ -71,8 +73,11 @@ const pips=n=>S.prefs.progress&&n?`<em class="pips" title="${STAGES[n]}">${[1,2,
 function square(pos){
  const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length;
  const cls=['sq',k[0],(v.t||'').length>24&&'long',!v.t&&'empty',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
- return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" draggable="${k!=='g'}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${pips(v.s)}</div>`;
+ return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':'')+(v.l?', list of '+v.l.length:'')+(v.w?', path of '+count(v.w.length,'stage'):''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${pips(v.s)}${kinds(v)}</div>`;
 }
+const KIND={l:'List',w:'Path'},count=(n,w)=>n+' '+w+(n===1?'':'s'),hereIn=w=>w?.findIndex(i=>i.h)??-1;
+/* Small marks on a square: how long its list is, and how far along its path. */
+const kinds=v=>v.l||v.w?`<em class="kind">${v.l?`<span title="List">${ICONS.l}${v.l.length}</span>`:''}${v.w?`<span title="Path">${v.w.length<7?`<s>${v.w.map((_,i)=>`<u${i<=hereIn(v.w)?' class="on"':''}></u>`).join('')}</s>`:`${ICONS.w}${hereIn(v.w)+1}/${v.w.length}`}</span>`:''}</em>`:'';
 /* In the 3×3 view the centre is a way in: tapping one of the eight areas opens its own 3×3. */
 const zooms=pos=>(pos/9|0)===4&&pos!==40&&!!text(ui.chart,keyAt(pos));
 const inside=(c,k)=>`<em class="in" aria-hidden="true">${[0,1,2,3,4,5,6,7,8].map(i=>`<u${i===4||text(c,'a'+k[1]+ringOf(i))?' class="on"':''}></u>`).join('')}</em>`;
@@ -93,21 +98,22 @@ function drawChart(){
   const near=d=>{const i=(ringOf(b)+d+8)%8,n=text(c,'p'+i)||term('p')+' '+(i+1);return`<button data-do="block" data-v="${RING[i]}" aria-label="${d<0?'Previous':'Next'}: ${esc(n)}">${d<0?'←':'→'}</button>`};
   h+=`<div class="focus"><div class="wrap one">${block(b)}</div>${b===4?'':`<div class="step">${near(-1)}<button data-do="block" data-v="4">Back to ${esc(nameOf(c))}</button>${near(1)}</div>`}</div>`}
  else if(ui.view==='read')h+=drawRead(c);
- else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
+ else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${['l','w'].map(f=>v[f]?`<span class="ok" title="${KIND[f]}">${ICONS[f]}</span>`:'').join('')}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
   h+=`<div class="out">${EIGHT.map(i=>`<section>${li('p'+i,'hd')}${EIGHT.map(j=>li('a'+i+j)).join('')}</section>`).join('')}<button data-do="copyout">Copy outline</button></div>`}
  return h;
 }
 /* The whole chart as a page: only what has been written, with nested squares under the ones they grew from. */
 function drawRead(c){
  const say=n=>n?`<p class="n">${esc(n)}</p>`:'';
+ const rows=v=>(v.l?`<ul class="rl">${v.l.map(i=>`<li>${esc(i.t||'')}${say(i.n)}</li>`).join('')}</ul>`:'')+(v.w?`<ol class="rw">${v.w.map((i,n)=>`<li class="${n<hereIn(v.w)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${say(i.n)}</li>`).join('')}</ol>`:'');
  const tags=(v,k)=>{const h=S.horizons.find(h=>h.id===v.h),o=chartsAt(c,k).filter(x=>x.id!==c);
   return(h?` <small><span class="dot o" style="--c:${h.color}"></span> ${esc(h.name)}</small>`:'')+(S.prefs.progress&&v.s?` <small>${STAGES[v.s]}</small>`:'')+(o.length?` <button class="open" data-do="go" data-id="${o[0].id}" aria-label="Open the chart for ${esc(v.t||'this square')}">Open chart</button>`:'')};
  const parts=EIGHT.map(i=>{
   const p=cell(c,'p'+i),deep=chartsAt(c,'p'+i).find(x=>x.link==='block'&&isAt(x,c,'p'+i));
   const items=EIGHT.map(j=>{const k='a'+i+j,v=cell(c,k),sub=deep?EIGHT.map(q=>text(deep.id,'a'+j+q)).filter(Boolean):[];
-   return v.t||v.n||sub.length?`<li><span>${esc(v.t||'Untitled')}</span>${tags(v,k)}${say(v.n)}${sub.length?`<ul>${sub.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</li>`:''}).join('');
-  return p.t||p.n||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
- return`<article class="read">${say(cell(c,'g').n)}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
+   return v.t||v.n||v.l||v.w||sub.length?`<li><span>${esc(v.t||'Untitled')}</span>${tags(v,k)}${say(v.n)}${rows(v)}${sub.length?`<ul>${sub.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}</li>`:''}).join('');
+  return p.t||p.n||p.l||p.w||items?`<section style="${paint(c,'p'+i)}"><h2>${esc(p.t||term('p')+' '+(i+1))}</h2>${tags(p,'p'+i)}${say(p.n)}${rows(p)}${items?`<ul>${items}</ul>`:''}</section>`:''}).join('');
+ return`<article class="read">${say(cell(c,'g').n)}${rows(cell(c,'g'))}${parts?`<div class="cols">${parts}</div>`:'<p class="mute">Nothing written here yet. Choose Full chart to start.</p>'}</article>`;
 }
 const bar=t=>`<div class="top"><button id="menu" data-do="nav">Charts</button>${me()}<span style="flex:1"></span>${chip()}</div><div class="head"><h1>${t}</h1></div>`;
 function drawThoughts(){
@@ -122,13 +128,42 @@ function matches(test){
 }
 function drawList(){
  const q=query.trim().toLowerCase(),hz=S.horizons.find(h=>h.id===ui.hz);
- const r=ui.page==='search'?(q?matches(v=>((v.t||'')+' '+(v.n||'')).toLowerCase().includes(q)):[]):matches(v=>v.h===ui.hz);
- return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(notes only)')}</span><small>${esc(k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c))}</small></button>`).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
+ const r=ui.page==='search'?(q?matches(v=>[v,...v.l||[],...v.w||[]].some(i=>((i.t||'')+' '+(i.n||'')).toLowerCase().includes(q))):[]):matches(v=>v.h===ui.hz);
+ return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c))}</small></button>`).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
 }
+/* ---------- Lists and paths ---------- */
+let draft='',openNotes=new Set();
+const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>');
+const rowsNow=()=>cell(ui.chart,keyAt(sel))[ui.kind]||[];
+function drawItems(){
+ const c=ui.chart,k=keyAt(sel),v=cell(c,k),w=ui.kind==='w',list=rowsNow(),here=hereIn(list),word=w?'stage':'item';
+ return`<div class="top keep"><button data-do="closeitems" class="backto">← ${esc(nameOf(c))}</button><button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
+ <div class="items ${w?'path':''}" style="${paint(c,k)}"><div class="head"><div><h1>${esc(v.t||'Untitled square')}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}</button>`).join('')}</div>`:''}</div>
+ <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':list.length?count(list.length,'item'):'Anything that belongs with this square, as many as you like.'}</p>
+ <ol id="rows">${list.map((i,n)=>`<li data-n="${n}" class="${w&&n<here?'past':w&&n===here?'here':''}">
+  ${w?`<button class="stop" data-do="here" data-v="${n}" aria-pressed="${n===here}" aria-label="I’m at ${esc(i.t||'this stage')}"></button>`:''}
+  <div class="what"><textarea id="i${n}" data-item="t" rows="1" maxlength="400" aria-label="${KIND[ui.kind]} ${word} ${n+1}">${esc(i.t||'')}</textarea>${n===here&&w?'<small>I’m here</small>':''}
+  ${i.n||openNotes.has(n)?`<textarea id="n${n}" data-item="n" rows="1" maxlength="20000" aria-label="Note for ${esc(i.t||word)}" placeholder="Add a note">${esc(i.n||'')}</textarea>`:''}</div>
+  ${i.n||openNotes.has(n)?'':`<button class="bare tool" data-do="itemnote" data-v="${n}" aria-label="Add a note" title="Add a note">${NOTE}</button>`}
+  <button class="bare tool" data-do="itemdel" data-v="${n}" aria-label="Remove ${esc(i.t||word)}" title="Remove">${CROSS}</button>
+  <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys" title="Drag to move">${GRIP}</button></li>`).join('')}</ol>
+ <form id="additem" data-stay><input id="newitem" maxlength="400" enterkeyhint="done" aria-label="New ${word}" placeholder="${w?list.length?'Next stage':'Where it starts':'Add an item'}" value="${esc(draft)}"><button class="main">Add</button></form>
+ ${list.length?`<div class="btns">${!w&&k!=='g'&&!chartsAt(c,k).length?'<button data-do="grow">Make a chart from this</button>':''}<button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
+}
+function setRows(list,tag,draw=true){
+ const c=ui.chart,k=keyAt(sel);mark(tag&&tag+c+k);put(c,k,{...cell(c,k),[ui.kind]:list});save();if(draw){$('#main').classList.add('still');drawMain()}}
+function openItems(f){ui.kind=f;ui.page='items';draft='';openNotes=new Set();sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
+function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));openNotes=new Set();setRows(l);return true}
+function addRows(lines){const l=lines.map(t=>t.trim().slice(0,400)).filter(Boolean).map(t=>({t}));if(!l.length)return;draft='';
+ const w=ui.kind==='w',was=rowsNow();if(w&&!was.length)l[0].h=1; // a new path starts where you are
+ setRows([...was,...l]);$('#newitem').focus();$('#additem').scrollIntoView({block:'nearest'})}
+function growChart(list){
+ const c=ui.chart,k=keyAt(sel);mark();const x=make({c,k},'goal');list.slice(0,8).forEach((i,n)=>{const o={};if(i.t)o.t=i.t;if(i.n)o.n=i.n;x.cells['p'+n]=o});
+ save();go(x.id);toast('New chart made. The list is still in its square.',true)}
 function drawMain(){
  const m=$('#main'),keep=m.contains(document.activeElement)&&document.activeElement.classList.contains('sq');
  m.innerHTML=(saveOk?'':'<p class="link">This browser is blocking storage, so changes will be lost when you close the page. Download them from Files and backup to keep them.</p>')+
-  (ui.page==='chart'?drawChart():ui.page==='inbox'?drawThoughts():drawList());
+  (ui.page==='chart'?drawChart():ui.page==='items'?drawItems():ui.page==='inbox'?drawThoughts():drawList());
  if(keep)m.querySelector(`[data-pos="${sel}"]`)?.focus({preventScroll:true});
 }
 function drawTree(){
@@ -149,11 +184,16 @@ function preview(k,on){
  return`<svg viewBox="-1 -1 87 87" aria-hidden="true">${r}</svg>`;
 }
 let more=false,shown=''; // Extra options start closed on every square
+/* A list or path as seen from its square: enough to recognise it, and a way in. */
+function glance(f,l){
+ const at=hereIn(l),w=f==='w',from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
+ return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${KIND[f]}<small>${w?at<0?count(l.length,'stage'):`Stage ${at+1} of ${l.length}`:count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
 function drawPanel(){
  const p=$('#panel');
  p.hidden=ui.page!=='chart'||ui.view==='read';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
  if(p.hidden)return;
  const c=ui.chart,k=keyAt(sel),v=cell(c,k),list=chartsAt(c,k),x=S.charts[c];
+ const chartFirst=k==='g'||list.length>0||!v.l&&!v.w; // the way into a chart steps back when there is only a list or path
  if(shown!==c+k){shown=c+k;more=false}
  const has=[v.n&&'notes',S.horizons.find(h=>h.id===v.h)?.name,S.prefs.progress&&v.s&&STAGES[v.s]].filter(Boolean).join(', ');
  const where=k==='g'?'Centre of this chart':k[0]==='p'?`${term(k)} ${+k[1]+1} of 8`:`${term(k)} in ${text(c,'p'+k[1])||term('p')+' '+(+k[1]+1)}`;
@@ -171,13 +211,13 @@ function drawPanel(){
  }
  const free=!v.t&&S.inbox.length?`<label>Place a loose thought here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t)}</option>`).join('')}</select></label>`:'';
  p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
- <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${d}
- <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary>${free}
+ <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
+ <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary>${v.l&&v.w?'':`<div class="btns" style="justify-content:flex-start">${v.l?'':`<button data-do="items" data-v="l" class="add">${ICONS.l}Add a list</button>`}${v.w?'':`<button data-do="items" data-v="w" class="add">${ICONS.w}Add a path</button>`}</div>`}${chartFirst?'':d}${free}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
  ${S.prefs.progress?`<div><small>Where it stands</small><div class="seg">${STAGES.map((l,i)=>`<button data-do="stage" data-v="${i}" aria-pressed="${(v.s||0)===i}">${l||'Not set'}</button>`).join('')}</div></div>`:''}
  <div><small>Colour${k[0]==='p'?' for this 3×3':''}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${colour(c,k)}"></div></div>
- <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Swap</button>'}<button data-do="delchart">Delete chart</button></div></details>`;
+ <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Move</button>'}<button data-do="delchart">Delete chart</button></div></details>`;
 }
 function render(anim){
  if(!Object.hasOwn(S.charts,ui.chart)){ui.chart=all().find(x=>!x.parent)?.id;sel=40}
@@ -198,14 +238,14 @@ function refresh(){
 
 /* ---------- Actions ---------- */
 let toastT;
-function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo||msg.length>60?10000:4500)}
+function toast(msg,undo,open){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${open?`<button data-do="go" data-id="${open}">Open</button>`:''}${undo?'<button data-do="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo||msg.length>60?10000:4500)}
 function ask(title,body,buttons){return new Promise(done=>{const d=$('#dlg');if(d.open)d.close()
  d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="btns">${buttons.map(([v,l,c])=>`<button value="${v}" class="${c||''}">${l}</button>`).join('')}</div></form>`;
  d.returnValue='';let answered=false;const end=v=>{if(!answered){answered=true;done(v)}};
  d.firstChild.onsubmit=e=>{e.preventDefault();d.close();end(e.submitter?.value||'')};d.oncancel=()=>end('');d.showModal()})}
 const sheet=on=>document.body.classList.toggle('sheet',on);
-function go(id,pos=40,from=.94){ui.chart=id;ui.page='chart';sel=pos;wantLink=S.prefs.linkDefault;document.body.classList.remove('nav');sheet(false);$('#main').style.setProperty('--from',from);render(true);$('#main').scrollTop=0}
-function select(pos,open=true){sel=pos;$('#main').classList.add('still');wantLink=S.prefs.linkDefault;drawMain();drawPanel();if(open)sheet(true);$(`#main [data-pos="${pos}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'})}
+function go(id,pos=40,from=.94){$('#toast').hidden=true;ui.chart=id;ui.page='chart';sel=pos;wantLink=S.prefs.linkDefault;document.body.classList.remove('nav');sheet(false);$('#main').style.setProperty('--from',from);render(true);$('#main').scrollTop=0}
+function select(pos,open=true){sel=pos;$('#main').classList.add('still');wantLink=S.prefs.linkDefault;drawMain();drawPanel();if(open){sheet(true);$('#toast').hidden=true}$(`#main [data-pos="${pos}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'})}
 /* Move the 3×3 view to another 3×3, growing out of the square that was tapped. */
 function look(b){
  const out=b===4,i=out?sel/9|0:b,s=$('#main').style;sel=out?36+i:b*9+4;if(out&&i===4)sel=40;
@@ -231,6 +271,15 @@ const DO={
  fold(b){const i=b.dataset.id;ui.folded=ui.folded.includes(i)?ui.folded.filter(x=>x!==i):[...ui.folded,i];drawTree();saveUi()},
  page(b){ui.page=b.dataset.v;document.body.classList.remove('nav');sheet(false);render()},
  hz(b){ui.hz=b.dataset.id;ui.page='hz';document.body.classList.remove('nav');sheet(false);render()},
+ items(b){openItems(b.dataset.v)},
+ closeitems(){more=false;$('#panel').scrollTop=0;go(ui.chart,sel,1.06);sheet(true)},
+ here(b){const n=+b.dataset.v,was=hereIn(rowsNow());setRows(rowsNow().map(({h,...i},j)=>j===n&&n!==was?{...i,h:1}:i));$(`[data-do=here][data-v="${n}"]`)?.focus()},
+ itemnote(b){openNotes.add(+b.dataset.v);drawMain();$('#n'+b.dataset.v).focus()},
+ itemdel(b){const n=+b.dataset.v;openNotes=new Set();setRows(rowsNow().filter((_,j)=>j!==n));toast('Removed.',true)},
+ dropitems(){const f=KIND[ui.kind];openNotes=new Set();setRows([]);toast(f+' deleted.',true)},
+ grow(){const l=rowsNow();if(l.length<9)return growChart(l);
+  openDlg(`<form data-stay id="pick8"><h2>Which eight?</h2><p class="mute">A chart has eight main areas. The list itself stays as it is.</p><div>${l.map((i,n)=>`<label class="check"><input type="checkbox" value="${n}" ${n<8?'checked':'disabled'}>${esc(i.t||i.n)}</label>`).join('')}</div><div class="btns"><button type="button" data-do="closedlg">Cancel</button><button type="button" class="main" data-do="grow8">Make chart</button></div></form>`)},
+ grow8(){const l=rowsNow(),n=[...document.querySelectorAll('#pick8 input:checked')].map(i=>l[i.value]);if(!n.length)return;$('#dlg').close();growChart(n)},
  words(){ui.words=!ui.words;render();$('#words').focus({preventScroll:true})},
  view(b){ui.view=b.dataset.v;if(ui.view==='read')sheet(false);render()},
  block(b){look(+b.dataset.v)},
@@ -243,7 +292,7 @@ const DO={
  async zoom(){const k=keyAt(sel),r=await blockChart(ui.chart,+k[1]);if(r)go(r,posOf('p'+k[2],true))},
  colour(b){edit({c:b.dataset.v});drawPanel()},
  stage(b){edit({s:+b.dataset.v});drawPanel()},
- clear(){edit({t:'',n:'',h:'',c:'',s:0});drawPanel()},
+ clear(){edit({t:'',n:'',h:'',c:'',s:0,l:[],w:[]});drawPanel()},
  new(){mark();const x=make(null,'none');save();go(x.id);writeHere()},
  async delchart(){const id=ui.chart,n=under(id).length,p=S.charts[id].parent;
   if(!await ask(`Delete “${nameOf(id)}”?`,n?`This also deletes ${n} nested ${n===1?'chart':'charts'}. Squares shared with a parent stay there.`:'Squares shared with a parent stay there.',[['','Cancel'],['y','Delete chart','main']]))return;
@@ -262,7 +311,8 @@ const DO={
  hadd(){mark();S.horizons.push({id:uid(),name:'New horizon',color:'#7a7484'});save();render();settings()},
  hdel(b){mark();const id=b.dataset.id;S.horizons=S.horizons.filter(h=>h.id!==id);for(const x of all())for(const[k,v]of Object.entries(x.cells))if(v.h===id){delete v.h;if(!Object.keys(v).length)delete x.cells[k]}
   if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
- move(){moving=sel;if(ui.view==='one'&&keyAt(sel)[0]==='p'&&(sel/9|0)!==4)look(4);sheet(false);toast('Now choose a square in the same 3×3 to swap with.')},
+ move(){if(ui.view==='one'&&keyAt(sel)[0]==='p'&&(sel/9|0)!==4)look(4);moving=sel;sheet(false);toast('Now tap the square to swap with or put this one inside.')},
+ pickswap(){doSwap()},pickin(){doInside()},
  download(){const a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(zip(toFiles().values()));
   a.download=`netacha-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
  add(){bring(false)},replace(){bring(true)},
@@ -340,7 +390,7 @@ async function sync(){
   const go=async()=>{
    readLink();if(!link.on)return;
    if(link.kind==='drive'){await drive.use(link.account);const p=drive.person();if(p&&(p.photo!==link.photo||p.name!==link.name)){link.photo=p.photo;link.name=p.name;saveLink();refresh()}}
-   await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){past=[];future=[];$('#toast').hidden=true;refresh()}}});
+   await runSync(link.kind==='folder'?folder.io:drive.io,link,{save:saveLink,onPull(changed){keep();if(changed){letGo();past=[];future=[];$('#toast').hidden=true;refresh()}}});
   };
   await(navigator.locks?navigator.locks.request('harada',go):go()); // one tab at a time
   setStatus(link.on?'ok':'off');
@@ -433,18 +483,20 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-do]');if(b)return void DO[b.dataset.do](b);
  const q=e.target.closest('.sq');if(!q)return;
  const pos=+q.dataset.pos;
- if(moving!==null){const from=moving;moving=null;$('#toast').hidden=true;if(swap(from,pos))return;if(from!==pos)toast('Those two can’t be swapped. Choose squares in the same 3×3.');return void select(pos,false)}
+ if(moving!==null){const from=moving;moving=null;$('#toast').hidden=true;const o=options(from,pos);if(any(o)||o.room){raise(from,0,0);if(lift){lift.over=pos;sqAt(pos).classList.add('over');return drop()}}if(from!==pos)toast('That square can’t go there.');return void select(pos,false)}
  if(e.timeStamp-zoomed<400)return; // the second half of a double tap lands on the 3×3 that just opened
  if(ui.view==='one'&&zooms(pos)){zoomed=e.timeStamp;tap={pos:-1,at:0};return look(pos-36)}
  const twice=tap.pos===pos&&e.timeStamp-tap.at<400;
  tap={pos:twice?-1:pos,at:e.timeStamp};
- if(twice){const o=chartsAt(ui.chart,keyAt(pos));return void(o.length?go(o[0].id):writeHere())}
+ if(twice){const o=chartsAt(ui.chart,keyAt(pos));const v=cell(ui.chart,keyAt(pos));return void(o.length?go(o[0].id):v.l||v.w?(sel=pos,openItems(v.l?'l':'w')):writeHere())}
  select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
 });
 document.addEventListener('toggle',e=>{if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
-document.addEventListener('submit',e=>{if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim();if(!t)return;mark();S.inbox.unshift({id:uid(),t});save();render();$('#newthought').focus()});
+document.addEventListener('submit',e=>{if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim();if(!t)return;mark();S.inbox.unshift({id:uid(),t});save();render();$('#newthought').focus()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(t.id==='title')edit({t:t.value},'t');
+ else if(t.id==='newitem')draft=t.value;
+ else if(d.item){const n=+t.id.slice(1);setRows(rowsNow().map((i,j)=>j===n?{...i,[d.item]:t.value}:i),d.item+n,false)}
  else if(t.id==='notes')edit({n:t.value},'n');
  else if(t.id==='anycolour')edit({c:t.value},'c');
  else if(t.id==='find'){query=t.value;ui.page=query.trim()?'search':'chart';sheet(false);render()}
@@ -454,6 +506,8 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
 });
 document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='horizon')edit({h:t.value});
+ else if(t.dataset.item){if(rowsNow().some(i=>!i.t?.trim()&&!i.n?.trim())){openNotes=new Set();const l=rowsNow().filter(i=>i.t?.trim()||i.n?.trim());setTimeout(()=>{if(ui.page==='items')setRows(l,'tidy')})}}
+ else if(t.closest('#pick8')){const all=[...document.querySelectorAll('#pick8 input')],full=all.filter(i=>i.checked).length>7;for(const i of all)i.disabled=full&&!i.checked}
  else if(t.id==='wantlink'){wantLink=t.checked;drawPanel();$('#wantlink').focus()}
  else if(t.id==='linkdefault'){mark();S.prefs.linkDefault=wantLink=t.checked;save();render()}
  else if(t.id==='place'&&t.value){const x=S.inbox.find(y=>y.id===t.value);edit({t:x.t});S.inbox=S.inbox.filter(y=>y!==x);save();render()}
@@ -464,7 +518,24 @@ document.addEventListener('change',async e=>{const t=e.target;
   catch{incoming=[];m.textContent='That file could not be read.'}
  }
 });
+document.addEventListener('paste',e=>{ // a pasted list becomes one item per line
+ if(e.target.id!=='newitem')return;const l=e.clipboardData.getData('text/plain').split(/\r?\n/).filter(x=>x.trim());
+ if(l.length>1){e.preventDefault();addRows(l.map(x=>x.replace(/^\s*(?:[-*•+]|\d+[.)])\s+(?:\[[ x]\]\s+)?/i,'')))}});
+/* Drag rows by their handle. Pointer events, because touch screens have no native dragging. */
+let row=null;
+document.addEventListener('pointerdown',e=>{const g=e.target.closest?.('.grip');if(!g||e.button)return;
+ const li=g.closest('li');row={li,from:+li.dataset.n,id:e.pointerId};g.setPointerCapture(e.pointerId);li.classList.add('drag');e.preventDefault();g.focus({preventScroll:true})});
+document.addEventListener('pointermove',e=>{if(!row||e.pointerId!==row.id)return;
+ const{li}=row,m=$('#main').getBoundingClientRect(),y=e.clientY;
+ if(y<m.top+60)$('#main').scrollTop-=10;else if(y>m.bottom-60)$('#main').scrollTop+=10;
+ const next=[...li.parentNode.children].find(o=>{if(o===li)return false;const r=o.getBoundingClientRect();return y<r.top+r.height/2});
+ if((next||null)!==li.nextElementSibling)li.parentNode.insertBefore(li,next||null)});
+for(const n of['pointerup','pointercancel'])document.addEventListener(n,e=>{if(!row||e.pointerId!==row.id)return;
+ const{li,from}=row,to=[...li.parentNode.children].indexOf(li);row=null;li.classList.remove('drag');if(n==='pointercancel'||!moveRow(from,to))drawMain()});
 document.addEventListener('keydown',e=>{
+ const grip=e.target.dataset?.grip,rowBox=e.target.dataset?.item;
+ if(grip!==undefined&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const to=+grip+(e.key==='ArrowUp'?-1:1);if(moveRow(+grip,to))$(`[data-grip="${to}"]`).focus();return}
+ if(rowBox==='t'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();const n=$('#i'+(+e.target.id.slice(1)+1));(n||$('#newitem')).focus();return}
  const a=document.activeElement,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
  if($('#dlg').open)return;
  if((e.ctrlKey||e.metaKey)&&!typing&&/^[zy]$/i.test(e.key)){e.preventDefault();return void(e.shiftKey||/y/i.test(e.key)?DO.redo():DO.undo())}
@@ -484,17 +555,120 @@ document.addEventListener('keydown',e=>{
   if(e.key.length===1)return writeHere();
  }
  if(e.key==='/'){e.preventDefault();$('#find').focus()}
- if(e.key==='Escape'){sheet(false);document.body.classList.remove('nav')}
+ if(e.key==='Escape'){if(lift)return void(lift.done||(press=null,flyHome()));sheet(false);document.body.classList.remove('nav')}
 });
-let drag=null;
-document.addEventListener('dragstart',e=>{const q=e.target.closest?.('.sq');if(q){drag=+q.dataset.pos;e.dataTransfer.setData('text/plain',text(ui.chart,keyAt(drag)));e.dataTransfer.effectAllowed='move'}});
-document.addEventListener('dragover',e=>{const q=e.target.closest?.('.sq');document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));
- if(q&&drag!==null&&canSwap(keyAt(drag),keyAt(+q.dataset.pos))){e.preventDefault();q.classList.add('over')}});
+/* ---------- Moving squares ----------
+   Hold a square (or drag it with a mouse) and it lifts off the chart. Let go over another one to choose
+   between swapping and putting it inside. Everything animates from where it really was. */
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+const EASE='cubic-bezier(.2,.8,.2,1)';
+const glide=(el,frames,ms=300)=>calm()?Promise.resolve():el.animate(frames,{duration:ms,easing:EASE,fill:'both'}).finished.catch(()=>{});
+const sqAt=pos=>$(`#main .sq[data-pos="${pos}"]`);
+let press=null,lift=null,quiet=-1e9; // press: finger down, not yet moving. lift: a square in the air.
+
+/* What dropping one position on another could do. */
+function options(from,to){
+ const c=ui.chart,a=keyAt(from),b=keyAt(to),o={};if(a===b)return o;
+ if(canSwap(a,b))o.swap=true;
+ else if(a[0]==='a'&&b[0]==='a'&&isFree(c,b)&&!isFree(c,a))o.move=true;
+ if(canEnter(c,a,b))o.room=roomIn(c,b);
+ return o}
+const any=o=>o.swap||o.move||o.room&&!o.room.full;
+
+function raise(from,x,y){
+ $('#toast').hidden=true;
+ const el=sqAt(from);if(!el)return;
+ const r=el.getBoundingClientRect(),g=el.cloneNode(true);
+ g.removeAttribute('data-pos');g.removeAttribute('role');g.setAttribute('aria-hidden','true');g.classList.remove('sel','twin');g.classList.add('ghost');
+ const f=getComputedStyle(el);g.style.cssText+=`;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;font-size:${f.fontSize};border-radius:${f.borderRadius};padding:${f.padding}`;
+ document.body.append(g);el.classList.add('gone');document.body.classList.add('lifting');
+ lift={from,el,g,r,x,y,over:null,dx:0,dy:0};
+ requestAnimationFrame(()=>g.classList.add('up'));
+}
+const shift=(dx,dy)=>{lift.dx=dx;lift.dy=dy;lift.g.style.translate=`${dx}px ${dy}px`};
+function aim(x,y){
+ const q=document.elementFromPoint(x,y)?.closest?.('#main .sq'),to=q?+q.dataset.pos:null;
+ if(to===lift.over)return;
+ $('.sq.over')?.classList.remove('over');lift.over=null;
+ if(to!==null&&to!==lift.from){const o=options(lift.from,to);if(any(o)||o.room){q.classList.add('over');lift.over=to}}}
+function hover(e){shift(e.clientX-lift.x,e.clientY-lift.y);aim(e.clientX,e.clientY)}
+/* Put everything back exactly as it was, at once. */
+function letGo(){clearTimeout(press?.timer);press=null;$('#pick')?.remove();if(!lift)return;
+ lift.g.remove();lift.el.classList.remove('gone');$('.sq.over')?.classList.remove('over');document.body.classList.remove('lifting');lift=null}
+async function flyHome(){const l=lift;$('#pick')?.remove();$('.sq.over')?.classList.remove('over');l.g.classList.remove('up','rest');l.g.style.translate='0 0';l.done=true;
+ if(!calm())await new Promise(r=>setTimeout(r,240));if(lift===l)letGo()}
+
+function drop(){
+ const{from,over:to}=lift;if(to===null)return void flyHome();
+ const o=options(from,to);
+ if(!o.room)return void(o.swap?doSwap():doMove()); // an empty square: nothing to choose
+ const t=sqAt(to).getBoundingClientRect(),name=text(ui.chart,keyAt(to)).trim(),{r,g}=lift;
+ g.classList.add('rest');shift(t.left+t.width/2-r.left-r.width/2,t.top+t.height/2-r.top-r.height/2);
+ const p=document.createElement('div');p.id='pick';p.setAttribute('role','dialog');p.setAttribute('aria-label','Swap or put inside');
+ const hint=o.room.full?'All eight squares in it are taken':o.room.make?'Makes it a chart of its own':'Goes in its next free square';
+ p.innerHTML=(o.swap?`<button data-do="pickswap">${SWAP}<span>Swap places</span></button>`:'')+
+  `<button data-do="pickin" ${o.room.full?'disabled':''}>${INTO}<span>Put inside “${esc(name.length>28?name.slice(0,27)+'…':name)}”<small>${hint}</small></span></button>`;
+ document.body.append(p);
+ const w=p.offsetWidth,h=p.offsetHeight,m=10,below=t.bottom+m+h<innerHeight-m;
+ p.style.left=Math.max(m,Math.min(innerWidth-w-m,t.left+t.width/2-w/2))+'px';p.style.top=(below?t.bottom+m:Math.max(m,t.top-h-m))+'px';
+ p.style.transformOrigin=below?'50% 0':'50% 100%';
+ glide(p,[{opacity:0,scale:.9,translate:`0 ${below?-8:8}px`},{opacity:1,scale:1,translate:'0 0'}],200);
+ p.querySelector('button:enabled')?.focus({preventScroll:true})}
+/* Which positions traded places, so each can slide from where it was. */
+function traded(from,to){
+ const a=keyAt(from),b=keyAt(to);
+ if(a[0]==='a')return[[from,to]];
+ const i=RING[a[1]],j=RING[b[1]];return[[36+i,36+j],...[0,1,2,3,4,5,6,7,8].map(n=>[i*9+n,j*9+n])]}
+const slide=(pos,was)=>{const el=sqAt(pos);if(!el||!was)return;const n=el.getBoundingClientRect();
+ el.style.zIndex=3;glide(el,[{translate:`${was.left-n.left}px ${was.top-n.top}px`,scale:`${was.width/n.width}`},{translate:'0 0',scale:'1'}],340).then(()=>{el.style.zIndex='';el.getAnimations().forEach(x=>x.cancel())})};
+function doSwap(){
+ const{from,over:to,g}=lift,pairs=traded(from,to),at=g.getBoundingClientRect();
+ const was=new Map(pairs.flat().map(p=>[p,sqAt(p)?.getBoundingClientRect()]));letGo();was.set(from,at);
+ if(!swap(from,to))return;
+ for(const[p,q]of pairs){slide(q,was.get(p));slide(p,was.get(q))}}
+async function doMove(){
+ const{from,over:to,g}=lift,at=g.getBoundingClientRect(),c=ui.chart,a=keyAt(from),b=keyAt(to);letGo();
+ if(!await attempt(()=>relocate(c,a,[c,b])))return render();
+ sel=to;save();render();slide(to,at);toast('Square moved.',true)}
+async function doInside(){
+ const l=lift,{from,over:to,g}=l,c=ui.chart,a=keyAt(from),b=keyAt(to),said=text(c,a).trim(),into=text(c,b).trim();
+ $('#pick').remove();l.done=true;
+ let where=null;const ok=await attempt(async()=>where=await putInside(c,a,b));
+ if(!ok){if(lift===l)letGo();return render()}
+ const at=g.getBoundingClientRect();letGo();sel=to;save();render();
+ // If its new square is on screen it flies there; otherwise it shrinks into the one that took it in.
+ const seen=[...document.querySelectorAll('#main .sq')].find(q=>same(addr(c,keyAt(+q.dataset.pos)),addr(...where)));
+ if(seen)slide(+seen.dataset.pos,at);
+ else{document.body.append(g);
+  const t=sqAt(to);if(t){const n=t.getBoundingClientRect();
+   g.className=g.className.replace(/ up| rest/g,'');g.style.transition='none';
+   const mid=(s,o)=>({translate:`${n.left+n.width/2-l.r.left-l.r.width/2}px ${n.top+n.height/2-l.r.top-l.r.height/2}px`,scale:s,opacity:o});
+   glide(g,[{translate:`${at.left+at.width/2-l.r.left-l.r.width/2}px ${at.top+at.height/2-l.r.top-l.r.height/2}px`,scale:at.width/l.r.width,opacity:1},mid(.12,0)],320).then(()=>g.remove());
+   glide(t,[{scale:1},{scale:1,offset:.45},{scale:1.09,offset:.7},{scale:1}],520).then(()=>t.getAnimations().forEach(x=>x.cancel()))}
+  else g.remove()}
+ toast(`“${said.length>30?said.slice(0,29)+'…':said}” is now inside “${into.length>30?into.slice(0,29)+'…':into}”.`,true,seen?'':where[0])}
 function swap(from,to){const a=keyAt(from),b=keyAt(to);if(!canSwap(a,b))return false;
  mark();if(a[0]==='p')swapPillars(ui.chart,+a[1],+b[1]);else swapSquares(ui.chart,+a[1],+a[2],+b[2]);
  sel=to;save();render();toast('Squares swapped.',true);return true}
-document.addEventListener('drop',e=>{const q=e.target.closest?.('.sq');if(q&&drag!==null){e.preventDefault();swap(drag,+q.dataset.pos)}});
-document.addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))});
+
+document.addEventListener('pointerdown',e=>{
+ quiet=-1e9; // only the click that belongs to a drop is ignored, never the next tap
+ if(lift&&!e.target.closest('#pick')){quiet=performance.now();if(!lift.done)flyHome();return}
+ const q=e.target.closest?.('#main .sq');if(!q||e.button||!e.isPrimary||lift||moving!==null||keyAt(+q.dataset.pos)==='g')return;
+ press={id:e.pointerId,x:e.clientX,y:e.clientY,from:+q.dataset.pos,touch:e.pointerType!=='mouse'};
+ if(press.touch)press.timer=setTimeout(()=>{const p=press;if(!p)return;raise(p.from,p.x,p.y);navigator.vibrate?.(12)},320)});
+document.addEventListener('pointermove',e=>{
+ if(!press||e.pointerId!==press.id)return;
+ if(!lift){const far=Math.hypot(e.clientX-press.x,e.clientY-press.y);
+  if(press.touch){if(far>10){clearTimeout(press.timer);press=null}return} // moving first means scrolling
+  if(far<6)return;raise(press.from,press.x,press.y)}
+ if(lift)hover(e)});
+document.addEventListener('pointerup',e=>{if(!press||e.pointerId!==press.id)return;clearTimeout(press.timer);press=null;if(lift){quiet=performance.now();drop()}});
+document.addEventListener('pointercancel',e=>{if(press&&e.pointerId===press.id){clearTimeout(press.timer);press=null;if(lift)flyHome()}});
+document.addEventListener('touchmove',e=>{if(press&&lift)e.preventDefault()},{passive:false}); // no scrolling while carrying
+document.addEventListener('contextmenu',e=>{if(e.target.closest('#main .sq')&&(lift||press?.touch))e.preventDefault()});
+document.addEventListener('click',e=>{if(performance.now()-quiet<400&&!e.target.closest('#pick')){e.stopPropagation();e.preventDefault()}},true);
+addEventListener('scroll',()=>{if(lift&&!press)letGo()},true);
 addEventListener('resize',()=>{$('#app').style.gridTemplateColumns=$('#panel').hidden&&innerWidth>1120?'256px minmax(0,1fr)':''});
 
 /* ---------- Start ---------- */

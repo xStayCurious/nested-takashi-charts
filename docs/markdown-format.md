@@ -21,6 +21,12 @@ link: 3x3
 - Dark, cool bedroom {#2e7d3e}
   > Notes about this square.
 - (empty)
+  + List
+    - Blackout curtains
+      > Notes about this item.
+  + Path
+    1. Phone out of the room {here}
+    2. Asleep by eleven
 - No caffeine after noon {Three to five years}
 ```
 
@@ -30,6 +36,8 @@ link: 3x3
 | `## Heading` | The eight pillars, in reading order around the centre |
 | `- Item` | The eight squares around that pillar, in the same order |
 | `> Text` | Notes for the line above |
+| `+ List` | Starts the list for the line above. Its items follow, indented |
+| `+ Path` | Starts the path for the line above. `{here}` marks the current stage |
 | `{Name}` | Horizon. An unknown name creates a new one |
 | `{#2e7d3e}` | Colour |
 | `{stage: taking shape}` | Optional progress: `just an idea`, `taking shape` or `part of my life` |
@@ -53,4 +61,4 @@ link: 3x3
 
 ## How changes are merged
 
-Each file is compared with the version both sides last agreed on. Edits to different squares are combined. If one square was changed in two places, this device's text stays and the other is added to its notes as "Other version". Deleting a chart loses to an edit made elsewhere at the same time.
+Lists and paths are merged line by line: additions from both sides stay, and a line removed on one side goes unless the other changed its note. Each file is compared with the version both sides last agreed on. Edits to different squares are combined. If one square was changed in two places, this device's text stays and the other is added to its notes as "Other version". Deleting a chart loses to an edit made elsewhere at the same time.

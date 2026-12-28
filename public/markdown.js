@@ -1,6 +1,6 @@
 // Charts as Markdown: one file per chart, plus "Settings.md" and "Loose thoughts.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,STAGES,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str} from './model.js';
+import {S,STAGES,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,tidy} from './model.js';
 
 export const SETTINGS='@settings',THOUGHTS='@thoughts';
 const EMPTY='(empty)';
@@ -34,21 +34,25 @@ export function fileNames(foreign=new Set()){
 
 /* ---------- Writing ---------- */
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
+/* A square's list and path. The + keeps them apart from the squares, which use -. */
+const extras=(v,pad)=>[['List',tidy(v.l)],['Path',tidy(v.w,true)]].flatMap(([name,list])=>list.length?[pad+'+ '+name,...list.flatMap((i,n)=>[
+ `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${i.h?' {here}':''}`,...notes(i.n,pad+'    ')])]:[]);
 function chartText(id,names){
  const x=S.charts[id];
  const line=k=>{const v=cell(id,k),h=S.horizons.find(h=>h.id===v.h),kids=chartsAt(id,k).filter(c=>c.id!==id).sort((a,b)=>a.id<b.id?-1:1); // same order on every device
   return enc(v.t||'')+(h?` {${horizonToken(h)}}`:'')+(v.s?` {stage: ${STAGES[v.s].toLowerCase()}}`:'')+(v.c?` {${v.c.toLowerCase()}}`:'')+(kids.length?' ->'+kids.map(c=>` [[${names[c.id]}]]`).join(''):'')};
  const live=k=>Object.keys(cell(id,k)).length>0||chartsAt(id,k).some(c=>c.id!==id);
+ const under=(k,pad)=>{const v=cell(id,k);return[...notes(v.n,pad),...extras(v,pad)]};
  const last=f=>EIGHT.findLast(f)??-1;
  const o=['---','harada: chart','id: '+id];
  if(x.parent)o.push(`parent: "[[${names[x.parent.c]}]]"`,'parent-id: '+x.parent.c,'square: '+x.parent.k,'link: '+{none:'separate',goal:'centre',block:'3x3'}[x.link]);
- o.push(...(x.fm||[]),'---','','# '+line('g'),...notes(cell(id,'g').n,''));
+ o.push(...(x.fm||[]),'---','','# '+line('g'),...under('g',''));
  const lp=last(i=>live('p'+i)||EIGHT.some(j=>live('a'+i+j)));
  for(let i=0;i<=lp;i++){
-  o.push('','## '+line('p'+i),...notes(cell(id,'p'+i).n,''));
+  o.push('','## '+line('p'+i),...under('p'+i,''));
   const la=last(j=>live('a'+i+j));
   if(la>=0)o.push('');
-  for(let j=0;j<=la;j++)o.push('- '+line('a'+i+j),...notes(cell(id,'a'+i+j).n,'  '));
+  for(let j=0;j<=la;j++)o.push('- '+line('a'+i+j),...under('a'+i+j,'  '));
  }
  return o.join('\n')+'\n';
 }
@@ -105,16 +109,26 @@ export function parseFile(name,text){
  }
  if(kind==='thoughts')return{key:THOUGHTS,list:body.filter(l=>/^[-*] /.test(l)).map(l=>dec(l.slice(2))).filter(Boolean)};
  if(kind!=='chart')return null;
- const cells={};let at='g',seen=false,p=-1,a=-1;
+ const cells={};let at='g',seen=false,p=-1,a=-1,sub=null;
  const note=(l)=>{const v=cells[at]??={};v.n=v.n===undefined?l:v.n+'\n'+l};
  for(const l of body){let m;
-  if(!seen&&(m=/^#\s+(.*)$/.exec(l))){seen=true;at='g';cells.g={...item(m[1]),...(cells.g?.n?{n:cells.g.n}:{})}}
+  if(m=/^(\s*)\+ (list|path)\s*$/i.exec(l)){const f=lc(m[2])==='list'?'l':'w';sub={list:(cells[at]??={})[f]??=[],path:f==='w',in:m[1].length};continue}
+  if(sub&&l.trim()){
+   if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
+    const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);continue}
+   const i=sub.list.at(-1);
+   if(i&&(m=/^(\s*)> ?(.*)$/.exec(l))&&m[1].length>sub.in){i.n=i.n===undefined?m[2]:i.n+'\n'+m[2];continue}
+   sub=null;
+  }
+  if(!seen&&(m=/^#\s+(.*)$/.exec(l))){seen=true;at='g';cells.g={...cells.g,...item(m[1])}}
   else if(p<7&&(m=/^##\s+(.*)$/.exec(l))){at='p'+ ++p;a=-1;cells[at]=item(m[1])}
   else if(p>=0&&a<7&&(m=/^[-*]\s+(.*)$/.exec(l))){at='a'+p+ ++a;cells[at]=item(m[1])}
   else if(m=/^\s*> ?(.*)$/.exec(l))note(m[1]);
   else if(l.trim()){if(p>=0&&/^[-*]\s/.test(l))at='p'+p;note(l.trim())}
  }
- for(const k in cells){if(cells[k].n!==undefined){cells[k].n=cells[k].n.slice(0,20000);if(!cells[k].n.trim())delete cells[k].n}if(!Object.keys(cells[k]).length)delete cells[k]}
+ for(const k in cells){if(cells[k].n!==undefined){cells[k].n=cells[k].n.slice(0,20000);if(!cells[k].n.trim())delete cells[k].n}
+  for(const f of['l','w'])if(cells[k][f]){cells[k][f]=tidy(cells[k][f],f==='w');if(!cells[k][f].length)delete cells[k][f]}
+  if(!Object.keys(cells[k]).length)delete cells[k]}
  const base=name.replace(/\.md$/i,''),id=ID.test(map.id||'')?map.id:'f'+hash(lc(base));
  const pid=ID.test(map['parent-id']||'')?map['parent-id']:'',pname=/\[\[([^\]|]+)/.exec(map.parent||'')?.[1]||'';
  const k=KEY.test(map.square||'')&&map.square!=='g'?map.square:'';

@@ -56,6 +56,12 @@ export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.
 export const HEX=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9]{1,40}$/i, KEY=/^(g|p[0-7]|a[0-7][0-7])$/;
 export const cleanName=n=>n.replace(/[{}\n\r]/g,'');
 export const str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+/* Lists (l) and paths (w) are arrays of {t,n}. In a path, h:1 marks where the person is now. Blank rows are dropped. */
+export function tidy(list,path){
+ if(!Array.isArray(list))return[];let here=false;
+ return list.filter(i=>i&&(str(i.t,400).trim()||str(i.n,20000).trim())).map(i=>{const o={},t=str(i.t,400).trim(),n=str(i.n,20000);
+  if(t)o.t=t;if(n.trim())o.n=n;if(path&&i.h&&!here){o.h=1;here=true}return o});
+}
 export function normalise(r){
  if(!r||typeof r!=='object'||r.v!==1||!r.charts||typeof r.charts!=='object')throw Error('Not a chart backup');
  const s=defaults(),own=id=>typeof id==='string'&&Object.hasOwn(s.charts,id);
@@ -71,6 +77,7 @@ export function normalise(r){
    if(HEX.test(v.c))o.c=v.c;
    if([1,2,3].includes(v.s))o.s=v.s;
    if(s.horizons.some(h=>h.id===v.h))o.h=v.h;
+   const l=tidy(v.l),w=tidy(v.w,true);if(l.length)o.l=l;if(w.length)o.w=w;
    if(Object.keys(o).length)cells[k]=o;
   }
   const p=c.parent;
@@ -102,7 +109,7 @@ export function addr(c,k){
 }
 export const cell=(c,k)=>{const[a,b]=addr(c,k);return S.charts[a].cells[b]||{}};
 export const text=(c,k)=>cell(c,k).t||'';
-export function put(c,k,v){const[a,b]=addr(c,k),o={};for(const f in v)if(v[f])o[f]=v[f];
+export function put(c,k,v){const[a,b]=addr(c,k),o={};for(const f in v)if(Array.isArray(v[f])?v[f].length:v[f])o[f]=v[f];
  if(Object.keys(o).length)S.charts[a].cells[b]=o;else delete S.charts[a].cells[b]}
 export const nameOf=c=>text(c,'g').trim()||'Untitled chart';
 export const all=()=>Object.values(S.charts);
@@ -110,7 +117,8 @@ export const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 export const chartsAt=(c,k)=>{const t=addr(c,k);return k==='g'?[]:all().filter(x=>x.parent&&same(addr(x.parent.c,x.parent.k),t))};
 export const kids=c=>all().filter(x=>x.parent?.c===c);
 export const isAt=(x,c,k)=>x.parent&&x.parent.c===c&&x.parent.k===k;
-export const filled=v=>!!(v&&(v.t||v.n));
+export const filled=v=>!!(v&&(v.t||v.n||v.l||v.w));
+const words=v=>JSON.stringify([v.t,v.n,v.l,v.w]);
 export function make(parent,link){const id=uid();S.charts[id]={id,parent,link,cells:{},fm:[]};return S.charts[id]}
 
 /* Change how a chart is tied to its parent. Returns the chart to show, or null if cancelled. */
@@ -129,7 +137,7 @@ export async function relink(id,mode){
  const old=x.link;x.link=mode;
  const linked=keys.filter(k=>!same(addr(id,k),[id,k]));
  const wasLinked=k=>old==='block'||(old==='goal'&&k==='g');
- const clash=linked.filter(k=>!wasLinked(k)&&filled(before[k])&&filled(cell(id,k))&&(before[k].t!==cell(id,k).t||before[k].n!==cell(id,k).n));
+ const clash=linked.filter(k=>!wasLinked(k)&&filled(before[k])&&filled(cell(id,k))&&words(before[k])!==words(cell(id,k)));
  let mine=false;
  if(clash.length){
   const a=await hooks.ask('Which text should stay?',`${clash.length} ${clash.length===1?'square differs':'squares differ'} between this chart and its parent. Linked squares share one text, so one side is replaced. You can undo this.`,[['','Cancel'],['mine','Keep this chart’s'],['parent','Keep the parent’s','main']]);
@@ -165,3 +173,47 @@ export function swapPillars(c,j,m){const x=S.charts[c];
 export const canSwap=(a,b)=>a!==b&&a[0]===b[0]&&(a[0]==='p'||(a[0]==='a'&&a[1]===b[1]));
 export const under=id=>kids(id).flatMap(x=>[x.id,...under(x.id)]);
 
+/* ---------- Moving one square inside another ----------
+   ring() is the eight squares around a square, as [chart, keys]. The centre has the pillars, and a pillar has
+   its own 3×3. An outer square's are in the chart that shares its 3×3, if there is one. */
+function ring(c,k){
+ if(k==='g')return[c,EIGHT.map(i=>'p'+i)];
+ if(k[0]==='p')return[c,EIGHT.map(i=>'a'+k[1]+i)];
+ const b=chartsAt(c,'p'+k[1]).find(x=>x.link==='block');
+ return b?[b.id,EIGHT.map(i=>'a'+k[2]+i)]:null;
+}
+const bare=(c,k)=>!Object.keys(cell(c,k)).length&&!chartsAt(c,k).length;
+const around=(c,k)=>{const r=ring(c,k);return r?r[1].filter(q=>!bare(r[0],q)):[]};
+export const isFree=(c,k)=>bare(c,k)&&!around(c,k).length;
+/* Where something put inside square k would go: {at:[chart,key]}, {make:true} for a new chart, or {full:true}. */
+export function roomIn(c,k){
+ const spots=[];
+ if(k[0]==='a')for(const x of chartsAt(c,k))spots.push([x.id,EIGHT.map(i=>'p'+i)]);
+ if(k[0]!=='a'||!spots.length&&around(c,k).length)spots.push(ring(c,k));
+ for(const[x,keys]of spots){const q=keys.find(q=>isFree(x,q));if(q)return{at:[x,q]}}
+ return spots.length?{full:true}:{make:true};
+}
+/* Is square b already directly around a, or a around b? Then "inside" has no meaning. */
+const touching=(a,b)=>a==='g'?b[0]==='p':a[0]==='p'&&b[0]==='a'&&a[1]===b[1];
+export const canEnter=(c,a,b)=>a!=='g'&&a!==b&&!touching(a,b)&&!touching(b,a)&&!!text(c,a)&&!!text(c,b);
+/* Move a square with everything beneath it to a free one. Returns false if cancelled, so run it inside attempt(). */
+export async function relocate(c,k,[x,to]){
+ const own=chartsAt(c,k),shared=own.filter(y=>y.link==='block'),from=ring(c,k);
+ const under=from?from[1].map(q=>[{...cell(from[0],q)},kids(from[0]).filter(y=>y.parent.k===q)]):[];
+ const deep=shared.length||under.some(([v,ks])=>Object.keys(v).length||ks.length);
+ let home=[x,to]; // where the squares around it, and any chart sharing them, will hang from
+ if(deep&&to[0]==='a'){const b=await blockChart(x,+to[1]);if(!b)return false;home=[b,'p'+to[2]]}
+ const v={...cell(c,k)};
+ put(c,k,{});if(from)for(const q of from[1])put(from[0],q,{});
+ put(x,to,v);
+ for(const y of own)y.parent=y.link==='block'?{c:home[0],k:home[1]}:{c:x,k:to};
+ if(deep)under.forEach(([w,ks],i)=>{const q='a'+home[1][1]+i;put(home[0],q,w);for(const y of ks)y.parent={c:home[0],k:q}});
+ return true;
+}
+/* Returns where it ended up, or null. */
+export async function putInside(c,a,b){
+ const r=roomIn(c,b);if(!canEnter(c,a,b)||r.full)return null;
+ const link=S.prefs.linkDefault?'goal':'none';let at=r.at;
+ if(!at){const x=make({c,k:b},link);if(link==='none')put(x.id,'g',{t:text(c,b)});at=[x.id,'p0']}
+ return await relocate(c,a,at)?at:null;
+}
