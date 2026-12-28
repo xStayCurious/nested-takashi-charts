@@ -72,10 +72,13 @@ export function tidy(list,path){
 /* Web addresses only, so that a link can never run anything. */
 export const LINK=/^https?:\/\/[^\s<>"]+$/i;
 export const tidyLinks=u=>Array.isArray(u)?[...new Set(u.filter(x=>typeof x==='string'&&x.length<=2000&&LINK.test(x)))].slice(0,50):[];
+/* A list others show has an id, and the lists it shows are named by theirs in r. Both keep it, even when empty. */
+export const holds=p=>!!(p.t||p.s.length||p.id||p.r);
 /* Before there could be several, l and w each held one list of items directly. */
 export function tidyGroups(w,path){
  if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
- return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...(isFeeling(p.f)?{f:p.f}:{}),s:tidy(p.s,path)}}).filter(p=>p.t||p.s.length);
+ return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();const r=Array.isArray(p.r)?[...new Set(p.r.filter(x=>typeof x==='string'&&ID.test(x)))].slice(0,100):[];
+  return{...(t?{t}:{}),...(isFeeling(p.f)?{f:p.f}:{}),...(typeof p.id==='string'&&ID.test(p.id)?{id:p.id}:{}),...(r.length?{r}:{}),s:tidy(p.s,path)}}).filter(holds);
 }
 /* What a square can hold. A loose item is the same thing, waiting for a place. */
 function tidyCell(v,horizons){
@@ -271,6 +274,48 @@ export async function putInside(c,a,b){
  return await relocate(c,a,at)?at:null;
 }
 
+/* Every list and path in something, at any depth. */
+export const eachGroup=(v,fn)=>{const go=x=>{for(const f of['l','w'])x[f]?.forEach(fn)};go(v);eachItem(v,go)};
+/* ---------- Lists that show other lists ----------
+   A linked list shows the items of the lists named in r, wherever those are now. The items stay where they are stored. */
+export function listPlaces(){
+ const m=new Map(),look=(v,at)=>{for(const f of['l','w'])(v[f]||[]).forEach((g,i)=>{if(g.id&&!m.has(g.id))m.set(g.id,{...at,f,i})})};
+ eachPlace((v,at)=>{look(v,at);eachItem(v,(x,path)=>look(x,{...at,path}))});return m;
+}
+/* What a list shows from elsewhere: [{id, to, g, via}] with to its place, or null when it is gone. A list that is itself linked
+   brings along what it shows (via names the one it came through). Nothing is shown twice, and circles end. */
+export function shownIn(g,P=listPlaces()){
+ const out=[],seen=new Set([g.id]),go=(r,via)=>{for(const id of r||[]){if(seen.has(id))continue;seen.add(id);
+  const to=P.get(id);if(!to){if(!via)out.push({id,to:null});continue}const x=getAt(to)[to.f][to.i];out.push({id,to,g:x,...(via?{via}:{})});go(x.r,via||id)}};
+ go(g.r);return out;
+}
+export const sizeOf=(g,P)=>g.s.length+(g.r?shownIn(g,P).reduce((n,x)=>n+(x.g?.s.length||0),0):0);
+/* Where something is, stepping outwards one place at a time. */
+function* outwards(p,H=holders()){
+ for(const seen=new Set();p;){
+  yield p;
+  if(p.path?.length){p={...p,path:p.path.slice(0,-1)};continue}
+  if(p.loose)return;
+  const[c,k]=addr(p.c,p.k),at=c+' '+k;if(seen.has(at))return;seen.add(at);
+  const x=S.charts[c];p=k==='g'?x.parent?{...x.parent}:H.get(c):{c,k:k[0]==='a'?'p'+k[1]:'g'};
+ }
+}
+const spot=p=>JSON.stringify([p.loose||addr(p.c,p.k),p.path||[]]);
+/* Is place p at or anywhere beneath top? */
+export function beneath(p,top,H){const t=spot(top);for(const q of outwards(p,H))if(spot(q)===t)return true;return false}
+/* Sorts places the way the chart reads: area by area, and what is inside a square straight after it. */
+export const readingOrder=(p,H)=>[...outwards(p,H)].reverse().map(q=>q.path?.length?q.path.at(-1).map(x=>String(x).padStart(4,'0')).join('.'):q.k?addr(q.c,q.k)[1]:'').join('/');
+/* Choose which lists list i at a place shows. to is a list of places with f and i. */
+export function linkLists(at,i,to){
+ const ids=to.map(p=>{const v=getAt(p),g=v[p.f][p.i];if(g.id)return g.id;const id=uid();setAt(p,{...v,[p.f]:v[p.f].map((x,n)=>n===p.i?{...x,id}:x)});return id});
+ const v=getAt(at);setAt(at,{...v,l:v.l.map((g,n)=>{if(n!==i)return g;const{r,...x}=g;return ids.length?{...x,r:ids}:x})});dropIds();
+}
+/* An id is only needed while some list shows that one. */
+export function dropIds(){
+ const used=new Set(),each=fn=>eachPlace(v=>eachGroup(v,fn));
+ each(g=>g.r?.forEach(x=>used.add(x)));each(g=>{if(g.id&&!used.has(g.id))delete g.id});
+}
+
 /* ---------- Turning one kind of thing into another ----------
    Everything keeps its contents. All of these change S at once, and the caller makes the undo step. */
 const keep=v=>Object.fromEntries(Object.entries(v).filter(([,x])=>Array.isArray(x)?x.length:x));
@@ -280,7 +325,7 @@ export const getAt=p=>(p.path||[]).reduce((v,[f,i,n])=>v?.[f]?.[i]?.s[n],p.loose
 /* Pass null to take an item or a loose thing away. */
 export function setAt(p,nv){
  nv&&=keep(nv);
- const at=(v,[[f,i,n]=[],...rest])=>f===undefined?nv:keep({...v,[f]:v[f].map((g,a)=>a!==i?g:{...g,s:g.s.flatMap((x,b)=>{if(b!==n)return[x];const y=at(x,rest);return y?[y]:[]})}).filter(g=>nv||g.t||g.s.length||g.f||g.$)}); // the last one out takes an unnamed list with it
+ const at=(v,[[f,i,n]=[],...rest])=>f===undefined?nv:keep({...v,[f]:v[f].map((g,a)=>a!==i?g:{...g,s:g.s.flatMap((x,b)=>{if(b!==n)return[x];const y=at(x,rest);return y?[y]:[]})}).filter(g=>nv||holds(g)||g.f||g.$)}); // the last one out takes an unnamed list with it
  const v=at(getAt({...p,path:[]}),p.path||[]);
  if(!p.loose)put(p.c,p.k,v||{});else S.inbox=v?S.inbox.map(x=>x.id===p.loose?{...keep(v),id:x.id}:x):S.inbox.filter(x=>x.id!==p.loose);
 }
@@ -338,11 +383,11 @@ function slots(at){
  return own?[own.id,EIGHT.map(i=>'p'+i)]:ring(at.c,at.k);
 }
 /* How many items there are, and how many squares are free for them. */
-export function canUnfold(at,f,i){const s=slots(at),n=getAt(at)[f][i].s.length,free=s?s[1].filter(k=>isFree(s[0],k)).length:8;return{n,free,ok:n>0&&n<=free}}
+export function canUnfold(at,f,i){const s=slots(at),n=getAt(at)[f][i].s.length,free=s?s[1].filter(k=>isFree(s[0],k)).length:8;return{n,free,ok:n>0&&n<=free&&!getAt(at)[f][i].r}}
 export const above=c=>{const r=new Set(),H=holders();for(;c&&!r.has(c);c=S.charts[c]?.parent?.c||H.get(c)?.c)r.add(c);return r};
 /* Put an item in a square. With deep, its unnamed list of up to eight goes back into the squares around it. */
 export function plant(i,c,k,deep){
- const own=EIGHT.map(n=>'a'+k[1]+n),l=i.l||[],j=deep&&k[0]==='p'?l.findIndex(g=>!g.t&&g.s.length<9):-1,x=Object.hasOwn(S.charts,i.x||'')&&S.charts[i.x];
+ const own=EIGHT.map(n=>'a'+k[1]+n),l=i.l||[],j=deep&&k[0]==='p'?l.findIndex(g=>!g.t&&!g.id&&!g.r&&g.s.length<9):-1,x=Object.hasOwn(S.charts,i.x||'')&&S.charts[i.x];
  put(c,k,blend(toCell({...i,l:l.filter((_,n)=>n!==j)}),cell(c,k)));
  if(x&&!x.parent&&!above(c).has(x.id)){
   const g=x.cells.g||{},sameText=(g.t||'')===(i.t||'')&&Object.keys(g).every(q=>q==='t');
@@ -393,7 +438,7 @@ export function nestIn(from,to,f){
 /* Put one of a thing's lists inside another of them, as an item (name is for one without), or inside item m of it.
    Returns which one the other list now is. */
 export function nestGroup(at,f,i,j,m,name){
- const v=getAt(at),g=v[f][i],it=keep({t:g.t||name,s:g.f,[f]:g.s.length?[{s:g.s}]:[]});
+ const v=getAt(at),g=v[f][i],it=keep({t:g.t||name,s:g.f,[f]:g.s.length||g.id||g.r?[{s:g.s,...(g.id?{id:g.id}:{}),...(g.r?{r:g.r}:{})}]:[]});
  setAt(at,{...v,[f]:v[f].map((o,a)=>a!==j?o:{...o,s:m===undefined?[...o.s,it]:o.s.map((x,b)=>b===m?{...x,[f]:[...x[f]||[],g]}:x)}).filter((_,a)=>a!==i)});
  return j>i?j-1:j;
 }

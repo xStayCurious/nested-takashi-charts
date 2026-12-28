@@ -1,5 +1,5 @@
 // The interface. The model lives in model.js, the Markdown format in markdown.js, syncing in sync.js.
-import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,nestIn,nestGroup,nestChart,toLoose,tidyLinks,filled} from './model.js';
+import {S,setS,hooks,RING,ringOf,keyAt,posOf,EIGHT,PALETTES,GOAL,FEELINGS,SHAPES,SIZES,defaults,example,isExample,normalise,cleanName,uid,addr,cell,text,put,nameOf,all,same,chartsAt,kids,isAt,make,relink,blockChart,swapSquares,swapPillars,canSwap,under,canEnter,roomIn,putInside,relocate,isFree,makeOwn,joinRings,feelingsWithin,ownFeelings,eachItem,eachPlace,holders,getAt,setAt,takeAway,plant,above,hasInside,foldInside,foldChart,canUnfold,unfold,turnGroup,intoGroup,nestIn,nestGroup,nestChart,holds,listPlaces,shownIn,sizeOf,beneath,readingOrder,linkLists,dropIds,eachGroup,toLoose,tidyLinks,filled} from './model.js';
 import {toFiles,parseFile} from './markdown.js';
 import {runSync,reconcile} from './sync.js';
 import {zip,unzip} from './zip.js';
@@ -83,7 +83,7 @@ const FEEL=['',svg('<circle cx="12" cy="12" r="6.5" stroke-width="2.8"/>'),svg('
  svg('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor"/>')];
 /* What is felt further in. Only feelings that ask for something show on the square; At home and Resting stay quiet. */
 const ASKS=[4,1,2,5];
-let within=feelingsWithin(),held=holders(); // held: charts that belong to an item in a list or path
+let within=feelingsWithin(),held=holders(),lists=listPlaces(); // lists: where each list that others show is; held: charts that belong to an item in a list or path
 const asksInChart=c=>{const f=feelingsWithin(),n=new Set(['g',...EIGHT.map(i=>'p'+i)].flatMap(k=>[cell(c,k).s,...(k==='g'?[]:[...f(c,k).values()].map(x=>x.n))]));return ASKS.filter(x=>n.has(x))};
 const asksIn=(c,k)=>{if(k==='g')return[];const f=[...within(c,k).values()];return ASKS.filter(n=>f.some(x=>x.n===n))};
 const withinMark=a=>a.length?`<span class="within" title="Inside: ${a.map(n=>FEELINGS[n]).join(', ')}">${a.map(n=>n===4?FEEL[4].replace('class="ic','class="love ic'):FEEL[n]).join('')}</span>`:'';
@@ -97,7 +97,7 @@ function square(pos){
 const KIND={l:'List',w:'Path'},count=(n,w)=>n+' '+w+(n===1?'':'s'),hereIn=w=>w?.findIndex(i=>i.h)??-1;
 /* Small marks on a square: how long its list is, and how far along its path. */
 const steps=w=>{const l=w[0].s;return w.length>1&&w.length<7&&w.some(p=>p.f)?ICONS.w+w.map(p=>p.f?`<q>${FEEL[p.f]}</q>`:'<q>·</q>').join(''):w.length>1||!l.length?ICONS.w+w.length:l.length<7?`<s>${l.map((_,i)=>`<u${i<=hereIn(l)?' class="on"':''}></u>`).join('')}</s>`:`${ICONS.w}${hereIn(l)+1}/${l.length}`};
-const total=l=>l.reduce((n,p)=>n+p.s.length,0);
+const total=l=>l.reduce((n,p)=>n+sizeOf(p,lists),0);
 const kinds=v=>v.l||v.w||v.u?`<em class="kind">${v.l?`<span title="${v.l.length>1?'Lists':'List'}">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span title="${v.w.length>1?'Paths':'Path'}">${steps(v.w)}</span>`:''}${v.u?`<span title="${count(v.u.length,'link')}">${ICONS.u}</span>`:''}</em>`:'';
 /* In the 3×3 view the centre is a way in: tapping one of the eight areas opens its own 3×3. */
 const zooms=pos=>(pos/9|0)===4&&pos!==40&&!!text(ui.chart,keyAt(pos));
@@ -129,7 +129,7 @@ function drawChart(){
 function drawRead(c){
  const say=n=>n?`<p class="n">${esc(n)}</p>`:'';
  const more=i=>`${i.s?` <small class="said">${FEEL[i.s]}${FEELINGS[i.s]}</small>`:''}${S.charts[i.x]?` <button class="open" data-do="go" data-id="${i.x}" aria-label="Open the chart for ${esc(i.t||'this item')}">Open chart</button>`:''}${say(i.n)}${rows(i)}`;
- const rows=v=>linkList(v)+(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${more(i)}</li>`).join('')}</ul>`:'')).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${more(i)}</li>`).join('')}</ol>`:'')).join('');
+ const rows=v=>linkList(v)+(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${more(i)}</li>`).join('')}</ul>`:'')+shownIn(p,lists).filter(x=>x.g?.s.length).map(x=>`<small class="said from">${ICONS.link}${esc([getAt(x.to).t,x.g.t!==p.t&&x.g.t].filter(Boolean).join(' › ')||sourceName(x))}</small><ul class="rl">${x.g.s.map(i=>`<li>${esc(i.t||i.n||'')}</li>`).join('')}</ul>`).join('')).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${more(i)}</li>`).join('')}</ol>`:'')).join('');
  const tags=(v,k)=>{const h=S.horizons.find(h=>h.id===v.h),o=chartsAt(c,k).filter(x=>x.id!==c);
   return(h?` <small><span class="dot o" style="--c:${h.color}"></span> ${esc(h.name)}</small>`:'')+(v.s?` <small class="said">${FEEL[v.s]}${FEELINGS[v.s]}</small>`:'')+(o.length?` <button class="open" data-do="go" data-id="${o[0].id}" aria-label="Open the chart for ${esc(v.t||'this square')}">Open chart</button>`:'')};
  const parts=EIGHT.map(i=>{
@@ -343,9 +343,9 @@ const wayName=(p,i,f=ui.kind)=>p.t||`${KIND[f]} ${i+1}`;
 function drawItems(){
  const c=ui.chart,k=keyAt(sel),v=cur(),w=ui.kind==='w',list=rowsNow(),here=w?hereIn(list):-1,word=w?'stage':'item',ways=waysNow(),kind=KIND[ui.kind].toLowerCase(),inner=loose||deep.length,here0=curPlace();
  return topBack('closeitems',inner?v.t||'Back':nameOf(c))+climb()+`<div class="items ${w?'path':''}" style="${tint(v)}"><div class="head"><div><h1>${esc(v.t||(inner?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}${v[f]?.length>1?'s':''}</button>`).join('')}</div>`:''}</div>
- ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-drag="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${p.s.length}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
+ ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-drag="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${sizeOf(p,lists)}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
  <input id="wayname" maxlength="100" aria-label="Name of this ${kind}" placeholder="Name this ${kind}" value="${esc(ways[way].t||'')}">${w?feelRow('wayfeel',ways[way].f,'this path'):''}`:''}
- <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':list.length?count(list.length,'item'):'Anything that belongs here, as many as you like.'}</p>
+ <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':ways[way]?.r?`${count(sizeOf(ways[way],lists),'item')}, ${sizeOf(ways[way],lists)-list.length} from linked lists`:list.length?count(list.length,'item'):'Anything that belongs here, as many as you like.'}</p>${shownBy(ways[way])}
  <ol id="rows">${list.map((i,n)=>`<li data-n="${n}" class="${w&&n<here?'past':w&&n===here?'here':''}">
   ${w?`<button class="stop" data-do="here" data-v="${n}" aria-pressed="${n===here}" aria-label="I’m at ${esc(i.t||'this stage')}"></button>`:''}
   <div class="what"><textarea id="i${n}" data-item="t" rows="1" maxlength="400" aria-label="${KIND[ui.kind]} ${word} ${n+1}">${esc(i.t||'')}</textarea>${n===here&&w?'<small>I’m here</small>':''}
@@ -355,11 +355,51 @@ function drawItems(){
   <button class="bare tool" data-do="itemopen" data-v="${n}" aria-label="Open ${esc(i.t||word)}" title="Open">${OPEN}</button>
   <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys. Right arrow puts it inside the one above" title="Drag to move, or onto another to put it inside">${GRIP}</button></li>`).join('')}</ol>
  <form id="additem" data-stay><input id="newitem" maxlength="400" enterkeyhint="done" aria-label="New ${word}" placeholder="${w?list.length?'Next stage':'Where it starts':'Add an item'}" value="${esc(draft)}"><button class="main">Add</button></form>
+ ${linkedPart(ways[way])}${w?'':`<div class="btns linkbtn"><button data-do="linklists" class="add">${ICONS.link}${ways[way]?.r?'Change linked lists':'Link other lists'}</button></div>`}
  ${ways.length?`<div class="btns"><button data-do="turn" class="add">${ICONS.turn}Turn into…</button><button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
 }
+/* A list can show the items of other lists. They stay where they are: a tap goes there, and a change there shows here. */
+const nameOfList=(to,g)=>g.t||getAt(to).t||wayName(g,to.i,to.f);
+const sourceName=x=>nameOfList(x.to,x.g);
+const whereList=to=>namesTo(to).filter((t,i,l)=>t&&t!==l[i-1]).join(' › ');
+function linkedPart(g){
+ if(!g?.r)return'';const all=shownIn(g,lists);
+ return all.map(x=>{const off=x.via?'':`<button class="bare tool" data-do="unlinklist" data-v="${x.id}" aria-label="Stop showing this list" title="Stop showing this list">${CROSS}</button>`;
+  if(!x.to)return`<section class="linked"><div class="lh"><p class="mute">A list that was linked here is gone.</p>${off}</div></section>`;
+  const via=x.via&&all.find(y=>y.id===x.via);
+  return`<section class="linked" style="${paintOf(x.to)}"><div class="lh"><button data-do="jump" ${attrs(x.to)}>${ICONS.link}<span><b>${esc(sourceName(x))}</b><small>${esc(whereList(x.to))}${via?` · through ${esc(short(sourceName(via)))}`:''}</small></span></button>${off}</div>
+  ${x.g.s.map((i,n)=>`<button class="li" data-do="jump" ${attrs({...x.to,path:[...x.to.path||[],[x.to.f,x.to.i,n]],i:undefined})}><span>${esc(i.t||i.n||'(no title)')}</span>${i.s?`<span class="ok" title="${FEELINGS[i.s]}">${FEEL[i.s]}</span>`:''}${kinds(i)}</button>`).join('')||'<p class="mute">Nothing in it yet.</p>'}</section>`}).join('')}
+/* On a list that others show: where else it can be seen. */
+function shownBy(g){
+ if(!g?.id)return'';const at=[],look=(v,p)=>v.l?.forEach((x,i)=>{if(x.r?.includes(g.id))at.push([{...p,f:'l',i},x])});
+ eachPlace((v,p)=>{look(v,p);eachItem(v,(x,path)=>look(x,{...p,path}))});
+ return at.length?`<p class="mute shown">Also shown in ${at.map(([p,x])=>`<button data-do="jump" ${attrs(p)}>${esc(whereList(p))}${x.t&&x.t!==g.t?' › '+esc(x.t):''}</button>`).join(', ')}</p>`:''}
+/* Choose the lists to show: those inside this first, then any other. */
+function linkDlg(){
+ const at=curPlace(),mine=waysNow()[way],on=new Set(mine?.r||[]),H=holders(),here=JSON.stringify(at.loose?[at.loose,at.path]:[at.c,at.k,at.path]),found=[];
+ const look=(v,p)=>{for(const f of['l','w'])v[f]?.forEach((g,i)=>{if(g!==mine&&(f==='l'||on.has(g.id))&&(g.t||g.s.length||g.r))found.push({to:{...p,f,i},g,in:beneath(p,at,H)})})};
+ eachPlace((v,p)=>{look(v,p);eachItem(v,(x,path)=>look(x,{...p,path}))});
+ for(const x of found)x.at=(x.to.loose?'~'+x.to.loose:'')+readingOrder(x.to,H)+'#'+x.to.f+String(x.to.i).padStart(4,'0');
+ found.sort((a,b)=>a.at<b.at?-1:1);linkable=found;
+ const row=x=>`<label class="pick"><input type="checkbox" value="${found.indexOf(x)}" ${on.has(x.g.id)?'checked':''}><span><b>${esc(nameOfList(x.to,x.g))}</b><small>${esc(whereList(x.to))}</small></span><small>${sizeOf(x.g,lists)}</small></label>`;
+ const inside=found.filter(x=>x.in),other=found.filter(x=>!x.in),names=new Map();for(const x of inside)if(x.g.t){const k=x.g.t.toLowerCase();names.set(k,[...names.get(k)||[],x])}
+ const many=[...names.values()].filter(l=>l.length>1),t=short(cur().t||'this');
+ openDlg(`<form data-stay id="linkform"><h2>Link other lists</h2><p class="mute">Their items show here and stay up to date. They still live where they are.</p>
+ ${many.length?`<div class="btns same">${many.map(l=>`<button type="button" data-do="picksame" data-v="${l.map(x=>found.indexOf(x)).join()}">All ${l.length} named ${esc(short(l[0].g.t))}</button>`).join('')}</div>`:''}
+ <h3>Inside ${esc(t)}</h3>${inside.map(row).join('')||`<p class="mute">There are no other lists inside ${esc(t)} yet.</p>`}
+ ${other.length?`<details ${!inside.length||other.some(x=>on.has(x.g.id))?'open':''}><summary>Lists from elsewhere<small>${other.length}</small></summary>${other.map(row).join('')}</details>`:''}
+ <div class="btns"><button type="button" data-do="closedlg">Cancel</button><button class="main">Done</button></div></form>`)}
+let linkable=[];
+function saveLinks(){
+ const picked=[...document.querySelectorAll('#linkform input:checked')].map(i=>linkable[+i.value]),at=curPlace(),had=!!waysNow()[way]?.r;$('#dlg').close();
+ if(!picked.length&&!had)return;
+ turnTo(()=>{const v=getAt(at),same=picked.length&&picked.every(x=>x.g.t&&x.g.t===picked[0].g.t)&&picked[0].g.t;
+  if(!v.l?.length){setAt(at,{...v,l:[{s:[],...(same?{t:same}:{t:'List 1'})}]});way=0}
+  linkLists(at,way,picked.map(x=>x.to));return true});
+ $('#main').classList.add('still');render();toast(picked.length?`Showing ${count(picked.length,'linked list')}.`:'No longer linked.',true)}
 function setRows(list,tag,draw=true){
  mark(tag&&tag+curTag());
- const p=[...waysNow()];p[way]={...p[way],s:list};list=p.filter(x=>x.t||x.s.length);
+ const p=[...waysNow()];p[way]={...p[way],s:list};list=p.filter(holds);
  setCur({...cur(),[ui.kind]:list});save();if(draw){$('#main').classList.add('still');drawMain()}}
 function setWays(w,tag){mark(tag&&tag+curTag());setCur({...cur(),[ui.kind]:w});save()}
 /* A new list or path has a name from the start, ready to be typed over. */
@@ -367,14 +407,14 @@ function newWay(){const w=waysNow(),name=KIND[ui.kind]+' ';let n=w.length+1;whil
  setWays([...w,{t:name+n,s:[]}]);way=w.length;draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
 /* Send one item to the end of another list, such as from To read to Read. */
 function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[{h,...x}]=w[way].s.splice(n,1);w[to].s.push(x);const name=wayName(w[to],to),was=w[way];
- setWays(w.filter(p=>p.t||p.s.length));way=Math.max(0,waysNow().findIndex(p=>p.t===was.t&&p.s.length===was.s.length));$('#main').classList.add('still');drawMain();toast(`Moved to “${name}”.`,true)}
+ setWays(w.filter(holds));way=Math.max(0,waysNow().findIndex(p=>p.t===was.t&&p.s.length===was.s.length));$('#main').classList.add('still');drawMain();toast(`Moved to “${name}”.`,true)}
 function openItems(f,n=0){way=n;ui.kind=f;ui.page='items';draft='';sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
 function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));setRows(l);return true}
 function addRows(lines){const l=lines.map(t=>t.trim().slice(0,400)).filter(Boolean).map(t=>({t}));if(!l.length)return;draft='';
  const w=ui.kind==='w',was=rowsNow();if(w&&!was.length)l[0].h=1; // a new path starts where you are
  setRows([...was,...l]);$('#newitem').focus();$('#additem').scrollIntoView({block:'nearest'})}
 function drawMain(){
- within=feelingsWithin();held=holders();
+ within=feelingsWithin();held=holders();lists=listPlaces();
  const m=$('#main'),keep=m.contains(document.activeElement)&&document.activeElement.classList.contains('sq');
  m.innerHTML=(placing&&ui.page==='chart'?`<div class="link placing"><span>Tap a square for <b>${esc(getAt(placing).t||'your item')}</b></span><button data-do="stopplacing">Cancel</button></div>`:'')+(saveOk?'':'<p class="link">This browser is blocking storage, so changes will be lost when you close the page. Download them from Files and backup to keep them.</p>')+
   (ui.page==='chart'?drawChart():ui.page==='items'?drawItems():ui.page==='calling'?drawCalling():ui.page==='inbox'?drawThoughts():ui.page==='loose'?drawLoose():ui.page==='project'?drawProject():drawList());
@@ -403,10 +443,11 @@ let more=false,shown=''; // Extra options start closed on every square
 const addWays=v=>['l','w'].map(f=>`<button data-do="items" data-v="${f}" ${v[f]?'data-n="new"':''} class="add">${ICONS[f]}${v[f]?'Another':'Add a'} ${KIND[f].toLowerCase()}</button>`).join('');
 /* A list or path as seen from its square: enough to recognise it, and a way in. */
 const stageOf=l=>{const at=hereIn(l);return at<0?count(l.length,'stage'):`${at+1} of ${l.length}`};
+const allIn=p=>[...p.s,...shownIn(p,lists).flatMap(x=>x.g?.s||[])];
 function glance(f,all){
  const w=f==='w';
- if(all.length>1)return`<div class="drill glance"><h2>${ICONS[f]}${KIND[f]}s<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="${f}" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(wayName(p,i,f))}</b><small>${w?stageOf(p.s):p.s.length}</small><span>${esc(w?p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet':p.s.slice(0,3).map(x=>x.t).filter(Boolean).join(', ')||'Nothing here yet')}</span></button>`).join('')}</div></div>`;
- const p=all[0],l=p.s,at=w?hereIn(l):-1,from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
+ if(all.length>1)return`<div class="drill glance"><h2>${ICONS[f]}${KIND[f]}s<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="${f}" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(wayName(p,i,f))}</b><small>${w?stageOf(p.s):sizeOf(p,lists)}</small><span>${esc(w?p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet':allIn(p).slice(0,3).map(x=>x.t).filter(Boolean).join(', ')||'Nothing here yet')}</span></button>`).join('')}</div></div>`;
+ const p=all[0],l=w?p.s:allIn(p),at=w?hereIn(l):-1,from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
  return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${esc(p.t||KIND[f])}${p.f?FEEL[p.f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
 /* Where the feelings inside a square come from, each one a way straight to it. Closed until asked for. */
 let insideOpen=false;
@@ -492,12 +533,13 @@ function addLink(t){
  if(!tidyLinks([u]).length)return void($('#linkmsg').textContent='That doesn’t look like a web address. Try something like example.com.');
  $('#dlg').close();edit({u:tidyLinks([...cur().u||[],u])});drawPanel()}
 /* ---------- Turning things into other things ---------- */
+const linkedNo='It shows items from other lists. Unlink those first.';
 function turnDlg(){
  const at=curPlace(),v=cur(),item=deep.length>0,k=keyAt(sel),o=[],name=t=>`“${t.length>30?t.slice(0,29)+'…':t}”`;let title;
  if(ui.page==='items'){
   const f=ui.kind,g=waysNow()[way],r=canUnfold(at,f,way),a=KIND[f].toLowerCase(),b=f==='l'?'path':'list';title=name(wayName(g,way));
-  o.push(['group','A '+b,f==='l'?'The items become stages, in the same order.':'The stages become items, in the same order.',ICONS[f==='l'?'w':'l'],g.s.length?'':`This ${a} is empty.`]);
-  o.push(['unfold','A chart',`Each ${f==='l'?'item':'stage'} becomes a square inside ${v.t?name(v.t):'this'}.`,ICONS.full,r.ok?'':!r.n?`This ${a} is empty.`:r.free===8?`It has ${r.n} ${f==='l'?'items':'stages'}, and a chart has room for 8.`:`It has ${count(r.n,f==='l'?'item':'stage')}, and ${v.t?name(v.t):'this'} has only ${count(r.free,'free square')} inside.`]);
+  o.push(['group','A '+b,f==='l'?'The items become stages, in the same order.':'The stages become items, in the same order.',ICONS[f==='l'?'w':'l'],g.r?linkedNo:g.s.length?'':`This ${a} is empty.`]);
+  o.push(['unfold','A chart',`Each ${f==='l'?'item':'stage'} becomes a square inside ${v.t?name(v.t):'this'}.`,ICONS.full,g.r?linkedNo:r.ok?'':!r.n?`This ${a} is empty.`:r.free===8?`It has ${r.n} ${f==='l'?'items':'stages'}, and a chart has room for 8.`:`It has ${count(r.n,f==='l'?'item':'stage')}, and ${v.t?name(v.t):'this'} has only ${count(r.free,'free square')} inside.`]);
  }else{
   title=v.t?name(v.t):'this';const chart=item?S.charts[v.x]:null,sq=!item&&!loose;
   if(sq&&k==='g'){title='this chart';const x=S.charts[ui.chart],h=held.get(ui.chart),to=x.parent?`in ${name(text(x.parent.c,x.parent.k)||'its square')}`:h?`in ${name(getAt(h).t||'its item')}`:'in Loose thoughts',none=EIGHT.some(i=>filled(cell(ui.chart,'p'+i))||hasInside(ui.chart,'p'+i))?'':'This chart is empty.';
@@ -545,6 +587,9 @@ const DO={
  items(b){openItems(b.dataset.v,+b.dataset.n||0);if(b.dataset.n==='new')newWay()},
  way(b){way=+b.dataset.v;draft='';$('#main').classList.add('still');drawMain();$(`[data-do=way][data-v="${way}"]`)?.focus()},
  newway(){newWay()},
+ linklists(){linkDlg()},
+ unlinklist(b){const id=b.dataset.v;mark();setCur({...cur(),l:cur().l.map((g,i)=>{if(i!==way)return g;const r=g.r.filter(x=>x!==id),{r:_,...x}=g;return r.length?{...x,r}:x})});dropIds();save();$('#main').classList.add('still');render();toast('No longer shown here. The list itself is unchanged.',true)},
+ picksame(b){const l=b.dataset.v.split(',').map(n=>document.querySelector(`#linkform input[value="${n}"]`)),to=!l.every(i=>i.checked);l.forEach(i=>i.checked=to)},
  loose(b){openLoose(b.dataset.id)},
  /* Back from an item to the list it is in. One left completely empty is taken out. */
  closeloose(){
@@ -570,7 +615,7 @@ const DO={
   openDlg(`<form data-stay><h2>Move to which list?</h2><p class="mute">${esc(rowsNow()[n].t||'')}</p><div class="hops">${w.map((p,i)=>i===way?'':`<button type="button" data-do="hopto" data-n="${n}" data-v="${i}">${esc(wayName(p,i))}</button>`).join('')}</div><div class="btns"><button type="button" class="bare" data-do="closedlg">Cancel</button></div></form>`)},
  hopto(b){$('#dlg').close();hop(+b.dataset.n,+b.dataset.v)},
  itemdel(b){const n=+b.dataset.v;setRows(rowsNow().filter((_,j)=>j!==n));toast('Removed.',true)},
- dropitems(){const f=KIND[ui.kind];setWays(waysNow().filter((_,i)=>i!==way));way=Math.max(0,way-1);$('#main').classList.add('still');drawMain();toast(f+' deleted.',true)},
+ dropitems(){const f=KIND[ui.kind];setWays(waysNow().filter((_,i)=>i!==way));dropIds();save();way=Math.max(0,way-1);$('#main').classList.add('still');drawMain();toast(f+' deleted.',true)},
  words(){ui.words=!ui.words;render();$('#words').focus({preventScroll:true})},
  view(b){ui.view=b.dataset.v;if(ui.view==='read')sheet(false);render()},
  block(b){look(+b.dataset.v)},
@@ -650,7 +695,9 @@ function bring(replace){
   list=list.filter(f=>f.p.key!=='@settings');
   if(list.some(f=>S.charts[f.p.id])){const m={};for(const{p}of list)if(p.id)m[p.id]=uid();
    for(const{p}of list)if(p.id){p.key=p.id=m[p.id];if(p.parentId)p.parentId=m[p.parentId]||''}
-   for(const{p}of list)for(const v of[...Object.values(p.cells||{}),...p.key==='@thoughts'?p.list:[]])eachItem(v,i=>{if(m[i.x])i.x=m[i.x]})}
+   for(const{p}of list)for(const v of[...Object.values(p.cells||{}),...p.key==='@thoughts'?p.list:[]])eachItem(v,i=>{if(m[i.x])i.x=m[i.x]});
+   const gs=[],gm={};for(const{p}of list)for(const v of[...Object.values(p.cells||{}),...p.key==='@thoughts'?p.list:[]])eachGroup(v,g=>gs.push(g));
+   for(const g of gs)if(g.id)g.id=gm[g.id]??=uid();for(const g of gs)if(g.r)g.r=g.r.map(x=>gm[x]||x)}
  }
  reconcile(list);save();$('#dlg').close();
  const first=list.find(f=>S.charts[f.p.id]&&!S.charts[f.p.id].parent)||list.find(f=>S.charts[f.p.id]);
@@ -787,7 +834,7 @@ document.addEventListener('click',e=>{
  select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
 });
 document.addEventListener('toggle',e=>{if(e.target.id==='inside')insideOpen=e.target.open;if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
-document.addEventListener('submit',e=>{if(e.target.id==='newlink'){e.preventDefault();return addLink($('#linkurl').value)}if(e.target.id==='newproj'){e.preventDefault();const n=$('#projname').value.trim();if(n)addProject(n);return}if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim(),p=e.target.dataset.p,id=uid();if(!t)return;mark();S.inbox.unshift({id,t,...(p?{p}:{})});save();if(newKind!=='t'){loose=id;deep=[];return openItems(newKind)}render();$('#newthought').focus()});
+document.addEventListener('submit',e=>{if(e.target.id==='linkform'){e.preventDefault();return saveLinks()}if(e.target.id==='newlink'){e.preventDefault();return addLink($('#linkurl').value)}if(e.target.id==='newproj'){e.preventDefault();const n=$('#projname').value.trim();if(n)addProject(n);return}if(e.target.id==='additem'){e.preventDefault();return addRows([$('#newitem').value])}if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim(),p=e.target.dataset.p,id=uid();if(!t)return;mark();S.inbox.unshift({id,t,...(p?{p}:{})});save();if(newKind!=='t'){loose=id;deep=[];return openItems(newKind)}render();$('#newthought').focus()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(t.id==='title')retitle(t.value);
  else if(t.id==='newitem')draft=t.value;

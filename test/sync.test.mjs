@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose,nestIn,nestGroup,nestChart} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose,nestIn,nestGroup,nestChart,linkLists,listPlaces,shownIn,sizeOf,beneath,eachGroup} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -253,6 +253,20 @@ test('things dropped onto each other nest, and never into themselves',()=>{
  const x=make(null,'none');x.cells={g:{t:'Music',n:'why',l:[{s:[{t:'z'}]}]},p0:{t:'Piano'},a00:{t:'Scales'}};assert.equal(nestChart(x.id,'life'),null);
  const y=make(null,'none');y.cells.g={t:'Top'};assert.deepEqual(nestChart(x.id,y.id),[y.id,'p0']);assert.equal(cell(y.id,'a00').t,'Piano');assert.equal(cell(x.id,'a00').t,'Scales');assert.equal(cell(y.id,'p0').n,'why');assert.equal(nestChart(y.id,x.id),null);valid();
 });
+test('a list shows others, wherever they go, and on every device',async()=>{
+ const L=(...t)=>t.map(t=>({t})),top={c:'life',k:'g'},show=()=>shownIn(cell('life','g').l[0]).map(x=>x.g?x.g.s.map(i=>i.t).join():null);
+ const io=remote(),A=device(example()),B=device(example());await sync(io,A);await sync(io,B);
+ on(A,()=>{put('life','a00',{t:'Sleep',l:[{t:'To read',s:L('a','b')}]});put('health','a12',{t:'Meals',l:[{s:[{t:'deep',l:[{t:'To read',s:L('c')}]}]}]});put('life','g',{t:'Life',l:[{t:'All',s:L('own')}]});
+  assert(beneath({c:'health',k:'a12'},top));assert(beneath({c:'health',k:'a12'},{c:'life',k:'a01'}));assert(beneath({c:'life',k:'a01'},{c:'life',k:'p0'}));assert(!beneath({c:'life',k:'a01'},{c:'life',k:'p1'}));assert(!beneath({loose:'t1'},top));
+  linkLists(top,0,[{c:'life',k:'a00',f:'l',i:0},{c:'health',k:'a12',path:[['l',0,0]],f:'l',i:0}]);assert.deepEqual(show(),['a,b','c']);assert.equal(sizeOf(cell('life','g').l[0]),4);assert.deepEqual(clone(normalise(S)),clone(S))});
+ await sync(io,A);await sync(io,B);on(B,()=>{assert.deepEqual(show(),['a,b','c']);
+  const v=cell('life','a00');put('life','a00',{});put('life','a77',{...v,l:[{...v.l[0],t:'Renamed',s:L('a','b','new')}]});assert.deepEqual(show(),['a,b,new','c'])});
+ on(A,()=>{const at={c:'health',k:'a12',path:[['l',0,0]]};setAt(at,{...getAt(at),l:[{...getAt(at).l[0],s:[]}]});nestIn({loose:'t1'},at,'l')}); // it can be empty for a while
+ await sync(io,A);await sync(io,B);await sync(io,A);for(const d of[A,B])on(d,()=>assert.equal(show()[0],'a,b,new'));
+ on(A,()=>{ // circles end, nothing twice, and a list that goes says so
+  linkLists({c:'life',k:'a77'},0,[{...top,f:'l',i:0}]);assert.equal(show().length,2);assert.equal(shownIn(cell('life','a77').l[0]).length,2);
+  put('life','a77',{});assert.equal(show()[0],null);linkLists(top,0,[]);let n=0;eachPlace(v=>eachGroup(v,g=>n+=!!(g.id||g.r)));assert.equal(n,0)});
+});
 test('random edits on three devices always converge',async()=>{
  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
  for(let run=0;run<400;run++){
@@ -261,7 +275,10 @@ test('random edits on three devices always converge',async()=>{
   for(let step=0;step<25;step++){
    const d=D[rnd(3)];setS(d.s);
    const ids=Object.keys(S.charts),id=ids[rnd(ids.length)],k=['g','p'+rnd(3),'a'+rnd(3)+rnd(3)][rnd(3)];
-   switch(rnd(15)){
+   switch(rnd(16)){
+    case 15:{ // one list shows another, or stops
+     const all=[],look=(v,p)=>v.l?.forEach((g,i)=>all.push({...p,f:'l',i}));eachPlace((v,p)=>{look(v,p);eachItem(v,(x,path)=>look(x,{...p,path}))});if(all.length<2)break;
+     const a=all[rnd(all.length)],b=all[rnd(all.length)];linkLists(a,a.i,a===b?[]:[b]);setS(normalise(S));break}
     case 9:if(rnd(2)&&S.projects.length)S.projects.splice(rnd(S.projects.length),1);else S.projects.push({id:'p'+d.rec.root+ ++n,name:['Home','Work'][rnd(2)],color:'#445566'});setS(normalise(S));break;
     case 10:{const pj=S.projects[rnd(S.projects.length||1)]?.id,x=S.inbox[rnd(S.inbox.length||1)];if(rnd(2)&&x){if(pj)x.p=pj;x.l=[...(x.l||[]),{t:['','Read'][rnd(2)],s:[{t:'l'+rnd(4)}]}]}else for(const y of Object.values(S.charts))if(!y.parent&&pj)y.p=pj;setS(normalise(S));break}
     case 11:if(S.inbox.length){const x=S.inbox[rnd(S.inbox.length)];if(rnd(2))x.t='re '+rnd(5);else S.inbox=S.inbox.filter(y=>y!==x)}break;
