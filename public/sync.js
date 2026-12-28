@@ -1,0 +1,171 @@
+// Two-way sync between the app and a folder of Markdown files.
+// Each file is compared with the copy both sides last agreed on (the base), so edits made
+// on two devices are merged square by square. When both changed one square, both texts are kept.
+import {S,setS,defaults,normalise,cell,put,uid,isExample,EIGHT} from './model.js';
+import {toFiles,parseFile,mirrored,horizonToken,hash,SETTINGS,THOUGHTS} from './markdown.js';
+
+const KEYS=['g',...EIGHT.map(i=>'p'+i),...EIGHT.flatMap(i=>EIGHT.map(j=>'a'+i+j))];
+const canon=v=>v?[(v.t||'').trim(),(v.n||'').trim(),v.h||'',(v.c||'').toLowerCase(),v.s||0]:['','','','',0];
+const eq=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
+const three=(l,r,b)=>l===r||r===b?l:l===b?r:undefined;
+
+function mergeCell(l,r,b){
+ if(eq(l,r)||eq(r,b))return l;
+ if(eq(l,b))return r;
+ const[L,R,B]=[l,r,b].map(canon),o={};
+ let t=three(L[0],R[0],B[0]),n=three(L[1],R[1],B[1]),extra='';
+ if(t===undefined){t=L[0]||R[0];if(L[0]&&R[0])extra='Other version: '+R[0]}
+ if(n===undefined)n=L[1].includes(R[1])?L[1]:R[1].includes(L[1])?R[1]:L[1]+'\n\n'+R[1];
+ if(extra&&!n.includes(extra))n=(n?n+'\n\n':'')+extra;
+ const h=three(L[2],R[2],B[2])??L[2],c=three(L[3],R[3],B[3])??L[3],s=three(L[4],R[4],B[4])??L[4];
+ if(t)o.t=t;if(n)o.n=n;if(h)o.h=h;if(c)o.c=c;if(s)o.s=s;
+ return o;
+}
+const meta=p=>JSON.stringify([p.parentId||'',p.k||'',p.link]);
+const sameChart=(a,b)=>a&&b&&meta(a)===meta(b)&&JSON.stringify(a.fm)===JSON.stringify(b.fm)&&KEYS.every(k=>eq(a.cells[k],b.cells[k]));
+
+/* Bring remote files into S, then say what must be written back.
+   remote: [{rid,name,rev,text}] (or already parsed as p); base: {key:{rid,rev,name,text}}. */
+export function reconcile(remote,base={},{mergeCopies=false}={}){
+ const R=new Map(),copies=[],foreign=new Set();
+ for(const f of remote){
+  const p=f.p||parseFile(f.name,f.text);
+  if(!p){foreign.add(f.name.toLowerCase());continue}
+  const e={...f,p},old=R.get(p.key);
+  if(!old)R.set(p.key,e);
+  else{ // Two files for one chart: keep the known one, or else the first listed.
+   const known=!mergeCopies&&base[p.key]?.rid===f.rid;
+   if(known)R.set(p.key,e);
+   copies.push(known?old:e);
+  }
+ }
+ if(!mergeCopies)for(const c of copies)foreign.add(c.name.toLowerCase());
+ if(!R.size)base={}; // An emptied or new folder is never a reason to delete everything here.
+
+ const before=toFiles(foreign),B=new Map(),L=new Map();
+ for(const k in base){const p=parseFile(base[k].name,base[k].text);if(p)B.set(k,p)}
+ for(const[k,f]of before)L.set(k,parseFile(f.name,f.text));
+
+ // Horizon names can change on another device, so look in every known list before adding one.
+ const lists=[S.horizons,R.get(SETTINGS)?.p.horizons||[],B.get(SETTINGS)?.horizons||[]].map(l=>[...l]);
+ const added=[];
+ const horizon=t=>{for(const l of[...lists,added])for(const h of l)if(horizonToken(h,l).toLowerCase()===t.toLowerCase()||'id:'+h.id===t)return h.id;
+  if(/^id:/i.test(t))return'';
+  const h={id:'n'+hash(t.toLowerCase()),name:t.slice(0,60),color:'#7a7484'};added.push(h);return h.id};
+ const stems={};for(const{p}of R.values())if(p.id)stems[p.base.toLowerCase()]=p.id;
+ for(const p of[...[...R.values()].map(e=>e.p),...copies.map(e=>e.p),...B.values(),...L.values()])if(p.cells){
+  for(const k in p.cells){const v=p.cells[k];if(v.hz){const h=horizon(v.hz);if(h)v.h=h;delete v.hz}}
+  if(!p.parentId&&p.parentName)p.parentId=stems[p.parentName.toLowerCase()]||'';
+ }
+
+ let changed=false;
+ // Settings
+ const rs=R.get(SETTINGS)?.p,bs=B.get(SETTINGS);
+ if(rs&&!(bs&&base[SETTINGS].text===R.get(SETTINGS).text)){
+  changed=true;
+  const pick=(l,r,b)=>bs?three(l,r,b)??l:r;
+  for(const k of['palette','shape','size','look','linkDefault','progress','readFirst'])S.prefs[k]=pick(S.prefs[k],rs.prefs[k],bs?.prefs[k]);
+  for(const k of['g','p','a'])S.prefs.terms[k]=pick(S.prefs.terms[k],rs.prefs.terms[k],bs?.prefs.terms[k]);
+  const by=l=>new Map((l||[]).map(h=>[h.id,h])),lm=by(S.horizons),rm=by(rs.horizons),bm=by(bs?.horizons);
+  if(!bs&&JSON.stringify(S.horizons)===JSON.stringify(defaults().horizons))S.horizons=rs.horizons;
+  else S.horizons=[...new Set([...rm.keys(),...lm.keys()])].map(id=>{const l=lm.get(id),r=rm.get(id),b=bm.get(id),s=JSON.stringify;
+   if(l&&r)return bs?{id,name:three(l.name,r.name,b?.name)??l.name,color:three(l.color,r.color,b?.color)??l.color}:r;
+   const x=l||r;return b&&s(x)===s(b)?null:x}).filter(Boolean);
+ }
+ // Loose thoughts
+ const rt=R.get(THOUGHTS)?.p,bt=B.get(THOUGHTS);
+ if(rt&&!(bt&&base[THOUGHTS].text===R.get(THOUGHTS).text)){
+  changed=true;
+  // New ones from here first, then the remote list in its own order, so every device agrees.
+  const at=new Map(S.inbox.map(t=>[t.t.trim(),t])),b=bt?.list||[],r=[...new Set(rt.list)];
+  S.inbox=[...[...at].filter(([t])=>!r.includes(t)&&!b.includes(t)).map(([,x])=>x),
+   ...r.filter(t=>at.has(t)||!b.includes(t)).map(t=>at.get(t)||{id:uid(),t})];
+ }
+ // Charts
+ const repeats=[],latest=new Map(L);
+ const own=(p,k)=>!mirrored(p.link,k);
+ const take=(p,b)=>{
+  const id=p.id,l=S.charts[id],lp=L.get(id);latest.set(id,p);changed=true;
+  const parent=x=>x.parentId&&x.k?{c:x.parentId,k:x.k}:null;
+  const next={id,parent:parent(p),link:p.link,fm:p.fm,cells:{}};
+  if(!l||(b&&sameChart(lp,b)))for(const k in p.cells){if(own(p,k))next.cells[k]=p.cells[k]}
+  else{
+   const keepMine=b?meta(p)===meta(b)||meta(lp)!==meta(b):false;
+   if(keepMine){next.parent=l.parent;next.link=l.link}
+   if(b&&JSON.stringify(p.fm)===JSON.stringify(b.fm))next.fm=l.fm;
+   for(const k of KEYS){const v=own(p,k)?(mirrored(l.link,k)?p.cells[k]:mergeCell(l.cells[k],p.cells[k],b&&own(b,k)?b.cells[k]:undefined)):l.cells[k];if(v&&Object.keys(v).length)next.cells[k]=v}
+  }
+  S.charts[id]=next;
+  for(const k of KEYS)if(!own(p,k))repeats.push([id,k,p.cells[k],b&&!own(b,k)?b.cells[k]:undefined,!!b&&!own(b,k)]);
+ };
+ for(const key of new Set([...R.keys(),...B.keys()])){
+  if(key[0]==='@')continue;
+  const r=R.get(key),b=B.get(key),l=L.get(key);
+  if(r&&b&&r.text===base[key].text)continue;              // only this side may have changed
+  if(r){
+   if(!l&&b&&sameChart(r.p,b))continue;                    // deleted here, untouched there
+   if(l&&!b&&sameChart(r.p,l))continue;
+   take(r.p,b);
+  }else if(l&&sameChart(l,b)){delete S.charts[key];changed=true} // deleted there, untouched here
+ }
+ if(mergeCopies)for(const c of copies)if(c.p.id&&!sameChart(c.p,R.get(c.p.key).p))take(c.p);
+ // A chart whose parent has gone keeps the squares it was sharing.
+ for(const x of Object.values(S.charts))if(x.parent&&!Object.hasOwn(S.charts,x.parent.c)){
+  const p=latest.get(x.id);
+  if(p)for(const k of KEYS)if(mirrored(x.link,k)&&p.cells[k])x.cells[k]=p.cells[k];
+  x.parent=null;x.link='none';changed=true;
+ }
+ // Someone edited a shared square in the nested chart's file: pass it up to where it is stored.
+ S.horizons.push(...added.filter(h=>!S.horizons.some(x=>x.id===h.id)));
+ setS(normalise(S));
+ for(const[id,k,v,was,known]of repeats){
+  const x=S.charts[id];if(!x||!mirrored(x.link,k))continue;
+  const now=cell(id,k);
+  if(known?!eq(v,was)&&eq(now,was):!Object.keys(now).length&&v)put(id,k,v||{});
+ }
+ const files=toFiles(foreign),writes=[],gone=[];
+ for(const[key,f]of files){const r=R.get(key);if(!r||r.text!==f.text||r.name!==f.name)writes.push({key,rid:r?.rid,...f})}
+ for(const[key,r]of R)if(!files.has(key))gone.push(r.rid);
+ if(mergeCopies)gone.push(...copies.map(c=>c.rid));
+ return{changed,writes,gone,kept:new Map([...R].filter(([k])=>files.has(k)))};
+}
+
+async function pool(list,n,fn){const q=[...list];await Promise.all(Array.from({length:Math.min(n,q.length)},async()=>{while(q.length)await fn(q.shift())}))}
+
+/* One full sync. rec is the saved record {root,files}; it is updated file by file, so an
+   interrupted sync carries on safely next time. onPull runs right after S changes. */
+export async function runSync(io,rec,{onPull,save}){
+ const{root,files}=await io.list();
+ if(rec.root!==root){rec.root=root;rec.files={};rec.stale=[]}
+ const known=new Map(Object.values(rec.files).map(f=>[f.rid,f]));
+ let remote=files.filter(f=>/\.md$/i.test(f.name)).map(f=>({...f}));
+ await pool(remote,5,async f=>{const b=known.get(f.rid);f.text=b&&b.rev===f.rev?b.text:await io.read(f.rid)});
+ // Old names left behind by an interrupted sync: the chart already lives in another file.
+ const left=remote.filter(f=>{const k=rec.stale?.includes(f.rid)&&parseFile(f.name,f.text)?.key;return k&&rec.files[k]&&rec.files[k].rid!==f.rid});
+ for(const f of left)await io.remove(f.rid);
+ remote=remote.filter(f=>!left.includes(f));
+ // From here to onPull nothing awaits, so no edit can slip in between.
+ if(!Object.keys(rec.files).length&&isExample()&&remote.some(f=>parseFile(f.name,f.text)?.id))setS({...S,charts:{},inbox:[]});
+ const plan=reconcile(remote,rec.files,{mergeCopies:io.mergeCopies});
+ onPull(plan.changed);
+ const next={};
+ for(const[key,r]of plan.kept)next[key]={rid:r.rid,rev:r.rev,name:r.name,text:r.text};
+ const stale=[...plan.gone];
+ rec.files=next;
+ rec.stale=[...stale,...(io.norm?plan.writes.filter(w=>w.rid&&w.rid!==w.name).map(w=>w.rid):[])];
+ // Until each write lands, its base stays at what the remote holds now.
+ // On disk a renamed chart's old file may be replaced by another chart first. Forgetting its base means
+ // an interruption there looks like a new chart to save, never like one that was deleted.
+ if(io.norm)for(const w of plan.writes)if(w.rid&&w.rid!==w.name)delete rec.files[w.key];
+ save();
+ await pool(plan.writes,io.writers||1,async w=>{
+  const done=await io.write(w.rid,w.name,w.text);
+  if(w.rid&&w.rid!==done.rid)stale.push(w.rid);
+  rec.files[w.key]={rid:done.rid,rev:done.rev,name:w.name,text:w.text};
+  save();
+ });
+ const norm=io.norm||(x=>x),live=new Set(Object.values(rec.files).map(f=>norm(f.rid)));
+ for(const rid of stale)if(!live.has(norm(rid)))await io.remove(rid);
+ rec.stale=[];rec.last=Date.now();save();
+ return plan;
+}

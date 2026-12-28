@@ -1,0 +1,125 @@
+// Charts as Markdown: one file per chart, plus "Settings.md" and "Loose thoughts.md".
+// docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
+import {S,STAGES,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str} from './model.js';
+
+export const SETTINGS='@settings',THOUGHTS='@thoughts';
+const EMPTY='(empty)';
+
+/* ---------- Text ---------- */
+const enc=t=>{const x=t.trim();if(!x)return EMPTY;if(x===EMPTY)return'\\'+EMPTY;
+ return x.replace(/[\\{}]/g,'\\$&').replace(/<(?=br>)/gi,'\\<').replace(/\[\[/g,'\\[\\[').replace(/\s*\r?\n\s*/g,'<br>')};
+const dec=t=>{const x=t.trim();return x===EMPTY?'':x.replace(/\\([\\{}<[\]()])|<br>/gi,(m,c)=>c||'\n')};
+export const hash=s=>{let h=5381;for(const c of s)h=(h*33^c.codePointAt())>>>0;return h.toString(36)};
+const lc=s=>s.trim().toLowerCase();
+
+/* A horizon is written by name, or by id when the name is blank, repeated or looks like something else. */
+export const horizonToken=(h,list=S.horizons)=>{const n=h.name.trim();
+ return n&&!n.startsWith('#')&&!/^(id|stage):/i.test(n)&&list.filter(x=>lc(x.name)===lc(n)).length===1?n:'id:'+h.id};
+
+/* ---------- File names ---------- */
+function stem(t){
+ let x=t.replace(/[\\/:*?"<>|#^[\]{}\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80).replace(/^\.+|[. ]+$/g,'').trim();
+ if(!x)x='Untitled chart';
+ return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(x)?x+' chart':x;
+}
+export function fileNames(foreign=new Set()){
+ const used=new Set(['settings.md','loose thoughts.md',...foreign]),out={};
+ for(const id of Object.keys(S.charts).sort()){
+  const b=stem(nameOf(id));let n=b;
+  for(let i=2;used.has((n+'.md').toLowerCase());i++)n=b+' '+i;
+  used.add((n+'.md').toLowerCase());out[id]=n;
+ }
+ return out;
+}
+
+/* ---------- Writing ---------- */
+const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
+function chartText(id,names){
+ const x=S.charts[id];
+ const line=k=>{const v=cell(id,k),h=S.horizons.find(h=>h.id===v.h),kids=chartsAt(id,k).filter(c=>c.id!==id).sort((a,b)=>a.id<b.id?-1:1); // same order on every device
+  return enc(v.t||'')+(h?` {${horizonToken(h)}}`:'')+(v.s?` {stage: ${STAGES[v.s].toLowerCase()}}`:'')+(v.c?` {${v.c.toLowerCase()}}`:'')+(kids.length?' ->'+kids.map(c=>` [[${names[c.id]}]]`).join(''):'')};
+ const live=k=>Object.keys(cell(id,k)).length>0||chartsAt(id,k).some(c=>c.id!==id);
+ const last=f=>EIGHT.findLast(f)??-1;
+ const o=['---','harada: chart','id: '+id];
+ if(x.parent)o.push(`parent: "[[${names[x.parent.c]}]]"`,'parent-id: '+x.parent.c,'square: '+x.parent.k,'link: '+{none:'separate',goal:'centre',block:'3x3'}[x.link]);
+ o.push(...(x.fm||[]),'---','','# '+line('g'),...notes(cell(id,'g').n,''));
+ const lp=last(i=>live('p'+i)||EIGHT.some(j=>live('a'+i+j)));
+ for(let i=0;i<=lp;i++){
+  o.push('','## '+line('p'+i),...notes(cell(id,'p'+i).n,''));
+  const la=last(j=>live('a'+i+j));
+  if(la>=0)o.push('');
+  for(let j=0;j<=la;j++)o.push('- '+line('a'+i+j),...notes(cell(id,'a'+i+j).n,'  '));
+ }
+ return o.join('\n')+'\n';
+}
+const PREF={palette:'palette',shape:'squares',size:'text-size',look:'appearance'};
+function settingsText(){const p=S.prefs;
+ return['---','harada: settings',...Object.entries(PREF).map(([k,n])=>`${n}: ${p[k]}`),'link-by-default: '+(p.linkDefault?'yes':'no'),'progress: '+(p.progress?'yes':'no'),'open-for-reading: '+(p.readFirst?'yes':'no'),'word-centre: '+enc(p.terms.g),'word-pillar: '+enc(p.terms.p),'word-square: '+enc(p.terms.a),'---','','# Settings','','## Horizons','',
+  ...S.horizons.map(h=>`- ${enc(h.name)} {id:${h.id}} {${h.color.toLowerCase()}}`)].join('\n')+'\n'}
+const thoughtsText=()=>['---','harada: thoughts','---','','# Loose thoughts','',...S.inbox.filter(t=>t.t.trim()).map(t=>'- '+enc(t.t))].join('\n')+'\n';
+
+/* Every file for the current state: Map of key -> {name,text}. */
+export function toFiles(foreign){
+ const names=fileNames(foreign),m=new Map([[SETTINGS,{name:'Settings.md',text:settingsText()}],[THOUGHTS,{name:'Loose thoughts.md',text:thoughtsText()}]]);
+ for(const x of all())m.set(x.id,{name:names[x.id]+'.md',text:chartText(x.id,names)});
+ return m;
+}
+
+/* ---------- Reading ---------- */
+function front(text){
+ const L=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n'),end=L[0]?.trim()==='---'?L.findIndex((l,i)=>i&&l.trim()==='---'):-1;
+ if(end<0)return null;
+ const map={},order=[];
+ for(const l of L.slice(1,end)){
+  const m=/^([\w-]+):(.*)$/.exec(l);
+  if(m){order.push({key:m[1].toLowerCase(),lines:[l]});map[m[1].toLowerCase()]=m[2].trim().replace(/^(["'])(.*)\1$/,'$2')}
+  else if(order.length)order.at(-1).lines.push(l);else order.push({key:'',lines:[l]});
+ }
+ return{map,order,body:L.slice(end+1)};
+}
+/* "Text {Horizon} {#colour} -> [[Chart]]" */
+function item(raw){
+ let t=raw.trim().replace(/\s*->(\s*\[\[[^\]]*\]\])+\s*$/,'');const v={};
+ for(let m;m=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(t);){
+  const g=m[1].trim();
+  const s=/^stage:/i.test(g)?STAGES.findIndex((x,i)=>i&&lc(x)===lc(g.slice(6))):0;
+  if(s>0&&!v.s)v.s=s;else if(s)break;
+  else if(HEX.test(g)&&!v.c)v.c=g.toLowerCase();else if(!HEX.test(g)&&!v.hz)v.hz=g;else break;
+  t=t.slice(0,m.index);
+ }
+ const x=dec(t);if(x)v.t=x.slice(0,400);
+ return v;
+}
+const KNOWN=['harada','id','parent','parent-id','square','link'];
+/* Returns null for files that aren't ours, such as other notes in the same folder. */
+export function parseFile(name,text){
+ const f=front(text);if(!f)return null;
+ const{map,order,body}=f,kind=map.harada;
+ if(kind==='settings'){
+  const prefs={linkDefault:map['link-by-default']!=='no',progress:map.progress==='yes',readFirst:map['open-for-reading']!=='no',terms:{g:dec(map['word-centre']||''),p:dec(map['word-pillar']||''),a:dec(map['word-square']||'')}};
+  for(const k in PREF)prefs[k]=map[PREF[k]];
+  const horizons=body.filter(l=>/^[-*] /.test(l)).map(l=>{let r=l.slice(2),id='';
+   r=r.replace(/\s\{id:([a-z0-9]+)\}/i,(m,i)=>(id=i,''));const v=item(r);
+   return{id:ID.test(id)?id:'n'+hash(lc(v.t||'')),name:v.t||'',color:v.c||'#7a7484'}});
+  return{key:SETTINGS,prefs,horizons};
+ }
+ if(kind==='thoughts')return{key:THOUGHTS,list:body.filter(l=>/^[-*] /.test(l)).map(l=>dec(l.slice(2))).filter(Boolean)};
+ if(kind!=='chart')return null;
+ const cells={};let at='g',seen=false,p=-1,a=-1;
+ const note=(l)=>{const v=cells[at]??={};v.n=v.n===undefined?l:v.n+'\n'+l};
+ for(const l of body){let m;
+  if(!seen&&(m=/^#\s+(.*)$/.exec(l))){seen=true;at='g';cells.g={...item(m[1]),...(cells.g?.n?{n:cells.g.n}:{})}}
+  else if(p<7&&(m=/^##\s+(.*)$/.exec(l))){at='p'+ ++p;a=-1;cells[at]=item(m[1])}
+  else if(p>=0&&a<7&&(m=/^[-*]\s+(.*)$/.exec(l))){at='a'+p+ ++a;cells[at]=item(m[1])}
+  else if(m=/^\s*> ?(.*)$/.exec(l))note(m[1]);
+  else if(l.trim()){if(p>=0&&/^[-*]\s/.test(l))at='p'+p;note(l.trim())}
+ }
+ for(const k in cells){if(cells[k].n!==undefined){cells[k].n=cells[k].n.slice(0,20000);if(!cells[k].n.trim())delete cells[k].n}if(!Object.keys(cells[k]).length)delete cells[k]}
+ const base=name.replace(/\.md$/i,''),id=ID.test(map.id||'')?map.id:'f'+hash(lc(base));
+ const pid=ID.test(map['parent-id']||'')?map['parent-id']:'',pname=/\[\[([^\]|]+)/.exec(map.parent||'')?.[1]||'';
+ const k=KEY.test(map.square||'')&&map.square!=='g'?map.square:'';
+ return{key:id,id,base,cells,fm:order.filter(o=>!KNOWN.includes(o.key)).flatMap(o=>o.lines),
+  parentId:pid,parentName:pname,k,link:k&&(pid||pname)?{centre:'goal','3x3':k[0]==='p'?'block':'goal'}[map.link]||'none':'none'};
+}
+/* Squares a chart file repeats from its parent because of the link. */
+export const mirrored=(link,k)=>link!=='none'&&(k==='g'||link==='block'&&k[0]==='p');

@@ -1,0 +1,167 @@
+// The data model: geometry, options, validation, and how nested charts share squares.
+// Pure logic with no DOM or storage, so it also runs in Node for the tests.
+
+export let S;
+export const setS=v=>{S=v};
+/* The interface supplies the question shown when linked squares disagree. */
+export const hooks={ask:async()=>null};
+
+/* ---------- Geometry ----------
+   A chart stores 73 squares by key: g (goal), p0-p7 (pillars), a00-a77 (pillar, then square).
+   The 9×9 grid shows each pillar twice, so 81 positions map onto those 73 keys. */
+export const RING=[0,1,2,3,5,6,7,8], ringOf=n=>RING.indexOf(n);
+export const keyAt=pos=>{const b=pos/9|0,i=pos%9;
+  return b===4?(i===4?'g':'p'+ringOf(i)):i===4?'p'+ringOf(b):'a'+ringOf(b)+ringOf(i)};
+export const posOf=(k,outer)=>k==='g'?40:k[0]==='p'?(outer?RING[k[1]]*9+4:36+RING[k[1]]):RING[k[1]]*9+RING[k[2]];
+export const EIGHT=[0,1,2,3,4,5,6,7];
+
+/* ---------- Options ---------- */
+export const PALETTES={
+ Origami:['#c2336b','#b94f10','#8a6700','#2e7d3e','#0f7b82','#2460bd','#6148b8','#7a5940'],
+ Coast:['#1c6e8c','#2a7f7a','#4d7a4a','#8a6d2f','#a8543a','#8c4a63','#5a5695','#3a628f'],
+ Orchard:['#a33b2e','#a85a1a','#7d6b12','#567226','#2f7550','#6b4a2f','#8b3f5e','#5e4b7d'],
+ Ink:['#3c3944','#565161','#3c3944','#565161','#565161','#3c3944','#565161','#3c3944']};
+/* Optional sense of progress, kept apart from anything like a finished task. */
+export const STAGES=['','Just an idea','Taking shape','Part of my life'];
+export const GOAL='#cf3420', SHAPES={Square:0,Soft:6,Round:16}, SIZES={Small:.88,Medium:1,Large:1.14};
+export const defaults=()=>({v:1,charts:{},inbox:[],
+ horizons:[{id:'h1',name:'This season',color:'#e0532f'},{id:'h2',name:'This year',color:'#d19a00'},{id:'h3',name:'Three to five years',color:'#2a8f86'},{id:'h4',name:'Lifelong',color:'#5b57c9'}],
+ prefs:{palette:'Origami',shape:'Soft',size:'Medium',look:'System',linkDefault:true,progress:false,readFirst:true,terms:{g:'Goal',p:'Pillar',a:'Square'}}});
+
+/* ---------- Example ---------- */
+export function example(){
+ const s=defaults();
+ const L=[['Health','Sleep like it matters|Walk every day|Strength twice a week|Cook simple food|Know my numbers|Less phone at night|Outdoors in all weather|Rest without guilt'],
+ ['Craft','Finish what I start|Depth over breadth|Share work early|Find a mentor|Protect mornings|One signature project|Teach someone|Learn to say no'],
+ ['Relationships','Call family often|Host people at home|Be on time|Listen before fixing|Repair quickly|Make one new friend|Keep traditions|Write real letters'],
+ ['Money','Six months of runway|Spend on what lasts|Automate saving|Clear old debts|Understand investing|Give regularly|Know what is enough|Second income stream'],
+ ['Home','A calm place|Room for a garden|Own fewer things|A proper desk|Fix, don’t replace|Know the neighbours|Music in the house|Choose where to settle'],
+ ['Learning','Read widely|Speak a second language|Keep a notebook|Ask better questions|Take one course a year|Learn by building|Revisit the classics|Follow curiosity'],
+ ['Adventure','One long trip a year|Walk a famous trail|See Japan|Swim in cold water|Travel alone once|Learn to sail|Small local trips|Say yes sooner'],
+ ['Inner life','Quiet every morning|Know my values|Practise gratitude|Be kinder to myself|Yearly retreat|Make peace with doubt|Serve others|Laugh more']];
+ const cells={g:{t:'A life that feels like my own'}};
+ L.forEach(([p,a],i)=>{cells['p'+i]={t:p};a.split('|').forEach((t,j)=>cells['a'+i+j]={t})});
+ [['a00','h1'],['a10','h1'],['a15','h3'],['a30','h2'],['a47','h3'],['a51','h2'],['a62','h3'],['a71','h4'],['a22','h4']].forEach(([k,h])=>cells[k].h=h);
+ cells.a15.n='What would I want to be known for ten years from now?';
+ const rows=(i,str)=>Object.fromEntries(str.split('|').map((t,j)=>['a'+i+j,{t}]));
+ s.charts={life:{id:'life',parent:null,link:'none',cells},
+  health:{id:'health',parent:{c:'life',k:'p0'},link:'block',cells:{...rows(0,'Dark, cool bedroom|Same wake time|No caffeine after noon|Wind-down ritual|Paper book in bed|Sunlight early|Lighter dinners|Protect weekends'),...rows(1,'Walk to think|Walk with a friend|Walk after meals')}},
+  japan:{id:'japan',parent:{c:'life',k:'a62'},link:'goal',cells:{p0:{t:'Why I want to go'},p1:{t:'Language'},p2:{t:'Savings'},p3:{t:'Places'},p4:{t:'Who with'},a00:{t:'Slow down'},a01:{t:'See real craft'},a30:{t:'Kyoto in autumn'},a31:{t:'Naoshima'}}}};
+ s.inbox=[{id:'t1',t:'What did I love doing at twelve?'},{id:'t2',t:'Work less in summer'}];
+ return normalise(s);
+}
+export const isExample=()=>{const e=example();return JSON.stringify([S.charts,S.inbox])===JSON.stringify([e.charts,e.inbox])};
+
+/* ---------- Validation: used for saved data and for imports ---------- */
+export const HEX=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9]{1,40}$/i, KEY=/^(g|p[0-7]|a[0-7][0-7])$/;
+export const cleanName=n=>n.replace(/[{}\n\r]/g,'');
+export const str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+export function normalise(r){
+ if(!r||typeof r!=='object'||r.v!==1||!r.charts||typeof r.charts!=='object')throw Error('Not a chart backup');
+ const s=defaults(),own=id=>typeof id==='string'&&Object.hasOwn(s.charts,id);
+ if(Array.isArray(r.horizons))s.horizons=r.horizons.filter(h=>h&&ID.test(h.id)).map(h=>({id:h.id,name:cleanName(str(h.name,60)),color:HEX.test(h.color)?h.color:'#888888'}));
+ for(const[id,c]of Object.entries(r.charts)){
+  if(!ID.test(id)||!c)continue;
+  const cells={};
+  for(const[k,v]of Object.entries(c.cells||{})){
+   if(!KEY.test(k)||!v)continue;
+   const o={};
+   if(str(v.t,1))o.t=str(v.t,400);
+   if(str(v.n,1))o.n=str(v.n,20000);
+   if(HEX.test(v.c))o.c=v.c;
+   if([1,2,3].includes(v.s))o.s=v.s;
+   if(s.horizons.some(h=>h.id===v.h))o.h=v.h;
+   if(Object.keys(o).length)cells[k]=o;
+  }
+  const p=c.parent;
+  s.charts[id]={id,cells,fm:Array.isArray(c.fm)?c.fm.filter(x=>typeof x==='string').slice(0,200):[],parent:p&&KEY.test(p.k)&&p.k!=='g'?{c:p.c,k:p.k}:null,link:['none','goal','block'].includes(c.link)?c.link:'none'};
+ }
+ for(const c of Object.values(s.charts)){
+  if(c.parent&&!own(c.parent.c))c.parent=null;
+  const seen=new Set([c.id]);
+  for(let x=c;x.parent&&own(x.parent.c);x=s.charts[x.parent.c]){if(seen.has(x.parent.c)){c.parent=null;break}seen.add(x.parent.c)}
+  if(!c.parent)c.link='none';else if(c.link==='block'&&c.parent.k[0]!=='p')c.link='goal';
+ }
+ if(Array.isArray(r.inbox))s.inbox=r.inbox.filter(t=>t&&ID.test(t.id)).map(t=>({id:t.id,t:str(t.t,400)}));
+ const q=r.prefs||{},pick=(o,v,d)=>typeof v==='string'&&Object.hasOwn(o,v)?v:d,d=s.prefs;
+ s.prefs={palette:pick(PALETTES,q.palette,d.palette),shape:pick(SHAPES,q.shape,d.shape),size:pick(SIZES,q.size,d.size),look:['System','Light','Dark'].includes(q.look)?q.look:'System',linkDefault:q.linkDefault!==false,progress:q.progress===true,readFirst:q.readFirst!==false,
+  terms:{g:str(q.terms?.g,30)||'Goal',p:str(q.terms?.p,30)||'Pillar',a:str(q.terms?.a,30)||'Square'}};
+ return s;
+}
+
+/* ---------- Model ----------
+   A linked square is stored once, in the parent. addr() follows links to where it really lives. */
+export const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+export function addr(c,k){
+ const x=S.charts[c];
+ if(x.parent&&x.link!=='none'){
+  if(k==='g')return addr(x.parent.c,x.parent.k);
+  if(x.link==='block'&&k[0]==='p')return[x.parent.c,'a'+x.parent.k[1]+k[1]];
+ }
+ return[c,k];
+}
+export const cell=(c,k)=>{const[a,b]=addr(c,k);return S.charts[a].cells[b]||{}};
+export const text=(c,k)=>cell(c,k).t||'';
+export function put(c,k,v){const[a,b]=addr(c,k),o={};for(const f in v)if(v[f])o[f]=v[f];
+ if(Object.keys(o).length)S.charts[a].cells[b]=o;else delete S.charts[a].cells[b]}
+export const nameOf=c=>text(c,'g').trim()||'Untitled chart';
+export const all=()=>Object.values(S.charts);
+export const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+export const chartsAt=(c,k)=>{const t=addr(c,k);return k==='g'?[]:all().filter(x=>x.parent&&same(addr(x.parent.c,x.parent.k),t))};
+export const kids=c=>all().filter(x=>x.parent?.c===c);
+export const isAt=(x,c,k)=>x.parent&&x.parent.c===c&&x.parent.k===k;
+export const filled=v=>!!(v&&(v.t||v.n));
+export function make(parent,link){const id=uid();S.charts[id]={id,parent,link,cells:{},fm:[]};return S.charts[id]}
+
+/* Change how a chart is tied to its parent. Returns the chart to show, or null if cancelled. */
+export async function relink(id,mode){
+ const x=S.charts[id];
+ if(x.link===mode)return id;
+ let show=id;
+ if(mode==='block'&&x.parent.k[0]==='a'){
+  // An outer square's 3×3 is centred on its pillar, so this chart moves inside that 3×3's chart.
+  const{c,k}=x.parent,b=await blockChart(c,+k[1]);
+  if(!b)return null;
+  x.parent={c:b,k:'p'+k[2]};show=b;
+ }
+ const keys=['g',...EIGHT.map(i=>'p'+i)];
+ const before=Object.fromEntries(keys.map(k=>[k,{...cell(id,k)}]));
+ const old=x.link;x.link=mode;
+ const linked=keys.filter(k=>!same(addr(id,k),[id,k]));
+ const wasLinked=k=>old==='block'||(old==='goal'&&k==='g');
+ const clash=linked.filter(k=>!wasLinked(k)&&filled(before[k])&&filled(cell(id,k))&&(before[k].t!==cell(id,k).t||before[k].n!==cell(id,k).n));
+ let mine=false;
+ if(clash.length){
+  const a=await hooks.ask('Which text should stay?',`${clash.length} ${clash.length===1?'square differs':'squares differ'} between this chart and its parent. Linked squares share one text, so one side is replaced. You can undo this.`,[['','Cancel'],['mine','Keep this chart’s'],['parent','Keep the parent’s','main']]);
+  if(!a)return null;
+  mine=a==='mine';
+ }
+ for(const k of keys){
+  if(linked.includes(k)){
+   if(wasLinked(k))continue;
+   delete x.cells[k];
+   if(filled(before[k])&&(mine||!filled(cell(id,k))))put(id,k,before[k]);
+  }else if(wasLinked(k))put(id,k,before[k]);
+ }
+ return show;
+}
+/* The chart whose centre 3×3 is block i of chart c. Made if missing. */
+export async function blockChart(c,i){
+ const k='p'+i,list=chartsAt(c,k),hit=list.find(x=>x.link==='block'&&isAt(x,c,k));
+ if(hit)return hit.id;
+ if(!list.length)return make({c,k},'block').id;
+ return await relink(list[0].id,'block')&&list[0].id;
+}
+export function swapKeys(o,a,b){const t=o[a];if(o[b])o[a]=o[b];else delete o[a];if(t)o[b]=t;else delete o[b]}
+export function moveKids(c,a,b){for(const x of kids(c))if(x.parent.k===a)x.parent.k=b;else if(x.parent.k===b)x.parent.k=a}
+export function swapUnder(c,j,m){moveKids(c,'p'+j,'p'+m);for(const q of EIGHT){swapKeys(S.charts[c].cells,'a'+j+q,'a'+m+q);moveKids(c,'a'+j+q,'a'+m+q)}}
+export function swapSquares(c,i,j,m){
+ swapKeys(S.charts[c].cells,'a'+i+j,'a'+i+m);moveKids(c,'a'+i+j,'a'+i+m);
+ for(const b of kids(c))if(b.link==='block'&&b.parent.k==='p'+i)swapUnder(b.id,j,m);
+}
+export function swapPillars(c,j,m){const x=S.charts[c];
+ if(x.link==='block')return swapSquares(x.parent.c,+x.parent.k[1],j,m);
+ swapKeys(x.cells,'p'+j,'p'+m);swapUnder(c,j,m)}
+export const canSwap=(a,b)=>a!==b&&a[0]===b[0]&&(a[0]==='p'||(a[0]==='a'&&a[1]===b[1]));
+export const under=id=>kids(id).flatMap(x=>[x.id,...under(x.id)]);
+
