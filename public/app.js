@@ -87,12 +87,13 @@ const feelRow=(act,on,what)=>`<div class="feels" role="group" aria-label="How yo
 function square(pos){
  const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length,asks=asksIn(c,k);
  const cls=['sq',k[0],(v.t||'').length>24&&'long',!v.t&&'empty',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',v.s&&'f'+v.s,pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
- return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(v.s?', '+FEELINGS[v.s]:'')+(asks.length?', inside: '+asks.map(n=>FEELINGS[n]).join(', '):'')+(n?', has its own chart':'')+(v.l?', list of '+v.l.length:'')+(v.w?', '+count(v.w.length,'path'):''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${feelMark(v.s,asks)}${kinds(v)}</div>`;
+ return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(v.s?', '+FEELINGS[v.s]:'')+(asks.length?', inside: '+asks.map(n=>FEELINGS[n]).join(', '):'')+(n?', has its own chart':'')+(v.l?', '+count(v.l.length,'list'):'')+(v.w?', '+count(v.w.length,'path'):''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${feelMark(v.s,asks)}${kinds(v)}</div>`;
 }
 const KIND={l:'List',w:'Path'},count=(n,w)=>n+' '+w+(n===1?'':'s'),hereIn=w=>w?.findIndex(i=>i.h)??-1;
 /* Small marks on a square: how long its list is, and how far along its path. */
 const steps=w=>{const l=w[0].s;return w.length>1&&w.length<7&&w.some(p=>p.f)?ICONS.w+w.map(p=>p.f?`<q>${FEEL[p.f]}</q>`:'<q>·</q>').join(''):w.length>1||!l.length?ICONS.w+w.length:l.length<7?`<s>${l.map((_,i)=>`<u${i<=hereIn(l)?' class="on"':''}></u>`).join('')}</s>`:`${ICONS.w}${hereIn(l)+1}/${l.length}`};
-const kinds=v=>v.l||v.w?`<em class="kind">${v.l?`<span title="List">${ICONS.l}${v.l.length}</span>`:''}${v.w?`<span title="${v.w.length>1?'Paths':'Path'}">${steps(v.w)}</span>`:''}</em>`:'';
+const total=l=>l.reduce((n,p)=>n+p.s.length,0);
+const kinds=v=>v.l||v.w?`<em class="kind">${v.l?`<span title="${v.l.length>1?'Lists':'List'}">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span title="${v.w.length>1?'Paths':'Path'}">${steps(v.w)}</span>`:''}</em>`:'';
 /* In the 3×3 view the centre is a way in: tapping one of the eight areas opens its own 3×3. */
 const zooms=pos=>(pos/9|0)===4&&pos!==40&&!!text(ui.chart,keyAt(pos));
 const inside=(c,k)=>`<em class="in" aria-hidden="true">${[0,1,2,3,4,5,6,7,8].map(i=>`<u${i===4||text(c,'a'+k[1]+ringOf(i))?' class="on"':''}></u>`).join('')}</em>`;
@@ -120,7 +121,7 @@ function drawChart(){
 /* The whole chart as a page: only what has been written, with nested squares under the ones they grew from. */
 function drawRead(c){
  const say=n=>n?`<p class="n">${esc(n)}</p>`:'';
- const rows=v=>(v.l?`<ul class="rl">${v.l.map(i=>`<li>${esc(i.t||'')}${say(i.n)}</li>`).join('')}</ul>`:'')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${say(i.n)}</li>`).join('')}</ol>`:'')).join('');
+ const rows=v=>(v.l||[]).map(p=>(p.t?`<h4>${esc(p.t)}</h4>`:'')+(p.s.length?`<ul class="rl">${p.s.map(i=>`<li>${esc(i.t||'')}${say(i.n)}</li>`).join('')}</ul>`:'')).join('')+(v.w||[]).map(p=>(p.t||p.f?`<h4>${esc(p.t||'Path')}${p.f?` <small class="said">${FEEL[p.f]}${FEELINGS[p.f]}</small>`:''}</h4>`:'')+(p.s.length?`<ol class="rw">${p.s.map((i,n)=>`<li class="${n<hereIn(p.s)?'past':i.h?'here':''}">${esc(i.t||'')}${i.h?' <small>I’m here</small>':''}${say(i.n)}</li>`).join('')}</ol>`:'')).join('');
  const tags=(v,k)=>{const h=S.horizons.find(h=>h.id===v.h),o=chartsAt(c,k).filter(x=>x.id!==c);
   return(h?` <small><span class="dot o" style="--c:${h.color}"></span> ${esc(h.name)}</small>`:'')+(v.s?` <small class="said">${FEEL[v.s]}${FEELINGS[v.s]}</small>`:'')+(o.length?` <button class="open" data-do="go" data-id="${o[0].id}" aria-label="Open the chart for ${esc(v.t||'this square')}">Open chart</button>`:'')};
  const parts=EIGHT.map(i=>{
@@ -141,7 +142,7 @@ const curTag=()=>loose||ui.chart+keyAt(sel);
 const only=v=>Object.fromEntries(Object.entries(v).filter(([,x])=>Array.isArray(x)?x.length:x));
 function setCur(v){if(loose)S.inbox=S.inbox.map(x=>x.id===loose?{...only(v),id:x.id}:x);else put(ui.chart,keyAt(sel),v)}
 const looseTint=v=>{const h=projectOf(v.p)?.color||PALETTES[S.prefs.palette][0];return`--c:${h};--t:${inkOn(h)}`};
-const looseRow=v=>`<button class="li" style="${looseTint(v)}" data-do="loose" data-id="${v.id}"><span class="dot o"></span><span>${esc(v.t||v.l?.[0]?.t||v.w?.[0]?.t||v.n||'(no title)')}</span>${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${v.n?`<span class="ok" title="Has notes">${NOTE}</span>`:''}${v.l?`<span class="ok" title="List">${ICONS.l}${v.l.length}</span>`:''}${v.w?`<span class="ok" title="Path">${ICONS.w}${v.w.length>1?v.w.length:''}</span>`:''}</button>`;
+const looseRow=v=>`<button class="li" style="${looseTint(v)}" data-do="loose" data-id="${v.id}"><span class="dot o"></span><span>${esc(v.t||v.l?.[0].t||v.l?.[0].s[0]?.t||v.w?.[0].t||v.n||'(no title)')}</span>${v.s?`<span class="ok" title="${FEELINGS[v.s]}">${FEEL[v.s]}</span>`:''}${v.n?`<span class="ok" title="Has notes">${NOTE}</span>`:''}${v.l?`<span class="ok" title="List">${ICONS.l}${total(v.l)}</span>`:''}${v.w?`<span class="ok" title="Path">${ICONS.w}${v.w.length>1?v.w.length:''}</span>`:''}</button>`;
 const KINDS=[['t','Thought','What’s on your mind?'],['l','List','Name the list'],['w','Path','Name the path']];
 const adder=p=>`<form id="addthought" data-p="${p}"><div class="seg">${KINDS.map(([v,l])=>`<button type="button" data-do="newkind" data-v="${v}" aria-pressed="${newKind===v}">${l}</button>`).join('')}</div>
  <div class="thought"><input id="newthought" aria-label="New ${KINDS.find(k=>k[0]===newKind)[1].toLowerCase()}" placeholder="${KINDS.find(k=>k[0]===newKind)[2]}" maxlength="400"><button class="main">Add</button></div></form>`;
@@ -157,7 +158,7 @@ function drawLoose(){
  return topBack('closeloose',projectOf(v.p)?.name||'Loose thoughts')+`<div class="items one-loose" style="${looseTint(v)}">
  <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="Write a thought">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this')}
  ${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}
- <div class="btns">${v.l?'':`<button data-do="items" data-v="l" class="add">${ICONS.l}Add a list</button>`}<button data-do="items" data-v="w" ${v.w?'data-n="new"':''} class="add">${ICONS.w}${v.w?'Add another path':'Add a path'}</button></div>
+ <div class="btns">${addWays(v)}</div>
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  ${projectPick(v.p)}
  <div class="btns"><button class="main" data-do="placeloose">Place in a chart</button><button data-do="t2chart" data-id="${v.id}">Start a chart</button><button class="bare" data-do="tdel" data-id="${v.id}">Delete</button></div></div>`;
@@ -199,7 +200,7 @@ function matches(test){
 }
 function drawList(){
  const q=query.trim().toLowerCase(),hz=S.horizons.find(h=>h.id===ui.hz);
- const hit=ui.page==='search'?v=>q&&[v,...v.l||[],...(v.w||[]).flatMap(p=>[p,...p.s])].some(i=>((i.t||'')+' '+(i.n||'')).toLowerCase().includes(q)):v=>v.h===ui.hz,r=matches(hit);
+ const hit=ui.page==='search'?v=>q&&[v,...[...v.l||[],...v.w||[]].flatMap(p=>[p,...p.s])].some(i=>((i.t||'')+' '+(i.n||'')).toLowerCase().includes(q)):v=>v.h===ui.hz,r=matches(hit);
  return bar(ui.page==='search'?'Search results':esc(hz?.name||'Horizon'))+`<div class="out">${r.map(([c,k,v])=>`<button class="li" style="${paint(c,k)}" data-do="jump" data-id="${c}" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'(no title)')}</span><small>${esc(whereIs(c,k))}</small></button>`).join('')+S.inbox.filter(hit).map(looseRow).join('')||`<p class="mute">${ui.page==='search'?'No squares match.':'Select a square and choose this horizon to see it here.'}</p>`}</div>`;
 }
 const whereIs=(c,k)=>k==='g'?'Centre':k[0]==='a'?text(c,'p'+k[1])||nameOf(c):nameOf(c);
@@ -211,34 +212,39 @@ function drawCalling(){
  return bar('What’s calling me')+`<div class="out">${part(1,'Things you want and haven’t begun.','Nothing marked yet. Tap a square you feel drawn to and choose Calling me.')}${part(2,'Things you’ve begun and want to take further.','Nothing marked yet. Choose Reaching for something you want to take further.')}${felt(5).length||S.inbox.some(v=>feels(v,5))?part(5,'Things you keep wondering about.'):''}${felt(4).length||S.inbox.some(v=>feels(v,4))?part(4,'Things that matter and could be better than they are.'):''}</div>`}
 /* ---------- Lists and paths ---------- */
 let draft='',openNotes=new Set();
-const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>');
-const pathsNow=()=>cur().w||[];
-let way=0; // which of the square's paths is open
-const rowsNow=()=>ui.kind==='w'?pathsNow()[way=Math.max(0,Math.min(way,pathsNow().length-1))]?.s||[]:cur().l||[];
+const GRIP=svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),NOTE=svg('<path d="M5 5h14v10l-4 4H5zM8.5 9.5h7M8.5 13h4"/>'),HOP=svg('<path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5"/>'),CROSS=svg('<path d="M7 7l10 10M17 7L7 17"/>');
+const waysNow=()=>cur()[ui.kind]||[];
+let way=0; // which of the square's lists or paths is open
+const rowsNow=()=>waysNow()[way=Math.max(0,Math.min(way,waysNow().length-1))]?.s||[];
+const wayName=(p,i,f=ui.kind)=>p.t||`${KIND[f]} ${i+1}`;
 function drawItems(){
- const c=ui.chart,k=keyAt(sel),v=cur(),w=ui.kind==='w',list=rowsNow(),here=hereIn(list),word=w?'stage':'item';
- return topBack('closeitems',loose?v.t||'Back':nameOf(c))+`<div class="items ${w?'path':''}" style="${loose?looseTint(v):paint(c,k)}"><div class="head"><div><h1>${esc(v.t||(loose?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${f==='w'&&v.w?.length>1?'Paths':KIND[f]}</button>`).join('')}</div>`:''}</div>
- ${w&&v.w?`<div class="ways tabs">${v.w.length>1?v.w.map((p,i)=>`<button data-do="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(p.t||'Path '+(i+1))}</span></button>`).join(''):''}<button data-do="newway" class="new">+ Another path</button></div>
- <input id="wayname" maxlength="100" aria-label="Name of this path" placeholder="Name this path" value="${esc(v.w[way]?.t||'')}">${feelRow('wayfeel',v.w[way]?.f,'this path')}`:''}
+ const c=ui.chart,k=keyAt(sel),v=cur(),w=ui.kind==='w',list=rowsNow(),here=w?hereIn(list):-1,word=w?'stage':'item',ways=waysNow(),kind=KIND[ui.kind].toLowerCase();
+ return topBack('closeitems',loose?v.t||'Back':nameOf(c))+`<div class="items ${w?'path':''}" style="${loose?looseTint(v):paint(c,k)}"><div class="head"><div><h1>${esc(v.t||(loose?'Untitled':'Untitled square'))}</h1></div>${v.l&&v.w||v[w?'l':'w']?`<div class="seg">${['l','w'].map(f=>`<button data-do="items" data-v="${f}" aria-pressed="${ui.kind===f}">${KIND[f]}${v[f]?.length>1?'s':''}</button>`).join('')}</div>`:''}</div>
+ ${ways.length?`<div class="ways tabs">${ways.length>1?ways.map((p,i)=>`<button data-do="way" data-v="${i}" aria-pressed="${i===way}">${p.f?FEEL[p.f]:''}<span>${esc(wayName(p,i))}</span>${w?'':`<small>${p.s.length}</small>`}</button>`).join(''):''}<button data-do="newway" class="new">+ Another ${kind}</button></div>
+ <input id="wayname" maxlength="100" aria-label="Name of this ${kind}" placeholder="Name this ${kind}" value="${esc(ways[way].t||'')}">${w?feelRow('wayfeel',ways[way].f,'this path'):''}`:''}
  <p class="mute">${w?list.length?'Tap a circle to mark where you are now.':'The stages between where you are and where you’re headed.':list.length?count(list.length,'item'):'Anything that belongs with this square, as many as you like.'}</p>
  <ol id="rows">${list.map((i,n)=>`<li data-n="${n}" class="${w&&n<here?'past':w&&n===here?'here':''}">
   ${w?`<button class="stop" data-do="here" data-v="${n}" aria-pressed="${n===here}" aria-label="I’m at ${esc(i.t||'this stage')}"></button>`:''}
   <div class="what"><textarea id="i${n}" data-item="t" rows="1" maxlength="400" aria-label="${KIND[ui.kind]} ${word} ${n+1}">${esc(i.t||'')}</textarea>${n===here&&w?'<small>I’m here</small>':''}
   ${i.n||openNotes.has(n)?`<textarea id="n${n}" data-item="n" rows="1" maxlength="20000" aria-label="Note for ${esc(i.t||word)}" placeholder="Add a note">${esc(i.n||'')}</textarea>`:''}</div>
   ${i.n||openNotes.has(n)?'':`<button class="bare tool" data-do="itemnote" data-v="${n}" aria-label="Add a note" title="Add a note">${NOTE}</button>`}
+  ${!w&&ways.length>1?`<button class="bare tool" data-do="itemmove" data-v="${n}" aria-label="Move ${esc(i.t||word)} to another list" title="Move to another list">${HOP}</button>`:''}
   <button class="bare tool" data-do="itemdel" data-v="${n}" aria-label="Remove ${esc(i.t||word)}" title="Remove">${CROSS}</button>
   <button class="bare tool grip" data-grip="${n}" aria-label="Move ${esc(i.t||word)}. Drag, or use the up and down arrow keys" title="Drag to move">${GRIP}</button></li>`).join('')}</ol>
  <form id="additem" data-stay><input id="newitem" maxlength="400" enterkeyhint="done" aria-label="New ${word}" placeholder="${w?list.length?'Next stage':'Where it starts':'Add an item'}" value="${esc(draft)}"><button class="main">Add</button></form>
- ${list.length||w&&v.w?`<div class="btns">${!w&&(loose||k!=='g'&&!chartsAt(c,k).length)?'<button data-do="grow">Make a chart from this</button>':''}<button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
+ ${ways.length?`<div class="btns">${!w&&list.length&&(loose||k!=='g'&&!chartsAt(c,k).length)?'<button data-do="grow">Make a chart from this</button>':''}<button class="bare" data-do="dropitems">Delete ${KIND[ui.kind].toLowerCase()}</button></div>`:''}</div>`;
 }
 function setRows(list,tag,draw=true){
  mark(tag&&tag+curTag());
- if(ui.kind==='w'){const p=[...pathsNow()];p[way]={...p[way],s:list};list=p.filter(x=>x.t||x.s.length)}
+ const p=[...waysNow()];p[way]={...p[way],s:list};list=p.filter(x=>x.t||x.s.length);
  setCur({...cur(),[ui.kind]:list});save();if(draw){$('#main').classList.add('still');drawMain()}}
-function setPaths(w,tag){mark(tag&&tag+curTag());setCur({...cur(),w});save()}
-/* A new path has a name from the start, ready to be typed over. */
-function newWay(){const w=pathsNow();let n=w.length+1;while(w.some(p=>p.t==='Path '+n))n++;
- setPaths([...w,{t:'Path '+n,s:[]}]);way=w.length;openNotes=new Set();draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
+function setWays(w,tag){mark(tag&&tag+curTag());setCur({...cur(),[ui.kind]:w});save()}
+/* A new list or path has a name from the start, ready to be typed over. */
+function newWay(){const w=waysNow(),name=KIND[ui.kind]+' ';let n=w.length+1;while(w.some(p=>p.t===name+n))n++;
+ setWays([...w,{t:name+n,s:[]}]);way=w.length;openNotes=new Set();draft='';$('#main').classList.add('still');drawMain();$('#wayname').focus();$('#wayname').select()}
+/* Send one item to the end of another list, such as from To read to Read. */
+function hop(n,to){const w=waysNow().map(p=>({...p,s:[...p.s]})),[x]=w[way].s.splice(n,1);w[to].s.push(x);openNotes=new Set();const name=wayName(w[to],to),was=w[way];
+ setWays(w.filter(p=>p.t||p.s.length));way=Math.max(0,waysNow().findIndex(p=>p.t===was.t&&p.s.length===was.s.length));$('#main').classList.add('still');drawMain();toast(`Moved to “${name}”.`,true)}
 function openItems(f,n=0){way=n;ui.kind=f;ui.page='items';draft='';openNotes=new Set();sheet(false);render();$('#main').scrollTop=0;if(!rowsNow().length)$('#newitem').focus()}
 function moveRow(from,to){const l=[...rowsNow()];if(to<0||to>=l.length||to===from)return false;l.splice(to,0,...l.splice(from,1));openNotes=new Set();setRows(l);return true}
 function addRows(lines){const l=lines.map(t=>t.trim().slice(0,400)).filter(Boolean).map(t=>({t}));if(!l.length)return;draft='';
@@ -275,13 +281,14 @@ function preview(k,on){
  return`<svg viewBox="-1 -1 87 87" aria-hidden="true">${r}</svg>`;
 }
 let more=false,shown=''; // Extra options start closed on every square
+const addWays=v=>['l','w'].map(f=>`<button data-do="items" data-v="${f}" ${v[f]?'data-n="new"':''} class="add">${ICONS[f]}${v[f]?'Another':'Add a'} ${KIND[f].toLowerCase()}</button>`).join('');
 /* A list or path as seen from its square: enough to recognise it, and a way in. */
-const pathName=(p,i)=>p.t||(i?`Path ${i+1}`:'Path');
 const stageOf=l=>{const at=hereIn(l);return at<0?count(l.length,'stage'):`${at+1} of ${l.length}`};
 function glance(f,all){
- if(f==='w'&&all.length>1)return`<div class="drill glance"><h2>${ICONS.w}Paths<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="w" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(p.t||'Path '+(i+1))}</b><small>${stageOf(p.s)}</small><span>${esc(p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet')}</span></button>`).join('')}</div></div>`;
- const w=f==='w',l=w?all[0].s:all,at=hereIn(l),from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
- return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${w?esc(pathName(all[0],0)):KIND[f]}${w&&all[0].f?FEEL[all[0].f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
+ const w=f==='w';
+ if(all.length>1)return`<div class="drill glance"><h2>${ICONS[f]}${KIND[f]}s<small>${all.length}</small></h2><div class="ways">${all.map((p,i)=>`<button data-do="items" data-v="${f}" data-n="${i}"><b>${p.f?FEEL[p.f]:''}${esc(wayName(p,i,f))}</b><small>${w?stageOf(p.s):p.s.length}</small><span>${esc(w?p.s[hereIn(p.s)]?.t||p.s[0]?.t||'No stages yet':p.s.slice(0,3).map(x=>x.t).filter(Boolean).join(', ')||'Nothing here yet')}</span></button>`).join('')}</div></div>`;
+ const p=all[0],l=p.s,at=w?hereIn(l):-1,from=w?Math.max(0,Math.min(at-1,l.length-3)):0,show=l.slice(from,from+3);
+ return`<div class="drill glance ${w?'path':''}"><h2>${ICONS[f]}${esc(p.t||KIND[f])}${p.f?FEEL[p.f]:''}<small>${w?(at<0?'':'Stage ')+stageOf(l):count(l.length,'item')}</small></h2><ul>${show.map((i,n)=>`<li class="${w?n+from<at?'past':n+from===at?'here':'':''}">${esc(i.t||i.n||'')}</li>`).join('')}</ul><button class="main" data-do="items" data-v="${f}">Open ${KIND[f].toLowerCase()}</button></div>`}
 /* Where the feelings inside a square come from, each one a way straight to it. Closed until asked for. */
 let insideOpen=false;
 function insideList(c,k){
@@ -311,7 +318,7 @@ function drawPanel(){
  const free=!v.t&&S.inbox.length?`<label>Place something loose here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t||'(no title)')}</option>`).join('')}</select></label>`:'';
  p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
  <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${feelRow('feel',v.s,'this square')}${insideList(c,k)}${['l','w'].map(f=>v[f]?glance(f,v[f]):'').join('')}${chartFirst?d:''}
- <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary><div class="btns" style="justify-content:flex-start">${v.l?'':`<button data-do="items" data-v="l" class="add">${ICONS.l}Add a list</button>`}<button data-do="items" data-v="w" ${v.w?'data-n="new"':''} class="add">${ICONS.w}${v.w?'Add another path':'Add a path'}</button></div>${chartFirst?'':d}${areaBtn}${free}${inProject}
+ <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary><div class="btns" style="justify-content:flex-start">${addWays(v)}</div>${chartFirst?'':d}${areaBtn}${free}${inProject}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
  <div><small>Colour${k[0]==='p'?' for this 3×3':''}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${colour(c,k)}"></div></div>
@@ -387,8 +394,11 @@ const DO={
  closeitems(){if(loose){openLoose(loose);return}more=false;$('#panel').scrollTop=0;go(ui.chart,sel,1.06);sheet(true)},
  here(b){const n=+b.dataset.v,was=hereIn(rowsNow());setRows(rowsNow().map(({h,...i},j)=>j===n&&n!==was?{...i,h:1}:i));$(`[data-do=here][data-v="${n}"]`)?.focus()},
  itemnote(b){openNotes.add(+b.dataset.v);drawMain();$('#n'+b.dataset.v).focus()},
+ itemmove(b){const n=+b.dataset.v,w=waysNow();if(w.length===2)return hop(n,1-way);
+  openDlg(`<form data-stay><h2>Move to which list?</h2><p class="mute">${esc(rowsNow()[n].t||'')}</p><div class="hops">${w.map((p,i)=>i===way?'':`<button type="button" data-do="hopto" data-n="${n}" data-v="${i}">${esc(wayName(p,i))}</button>`).join('')}</div><div class="btns"><button type="button" class="bare" data-do="closedlg">Cancel</button></div></form>`)},
+ hopto(b){$('#dlg').close();hop(+b.dataset.n,+b.dataset.v)},
  itemdel(b){const n=+b.dataset.v;openNotes=new Set();setRows(rowsNow().filter((_,j)=>j!==n));toast('Removed.',true)},
- dropitems(){const f=KIND[ui.kind];openNotes=new Set();if(ui.kind==='w'){setPaths(pathsNow().filter((_,i)=>i!==way));way=Math.max(0,way-1);$('#main').classList.add('still');drawMain()}else setRows([]);toast(f+' deleted.',true)},
+ dropitems(){const f=KIND[ui.kind];openNotes=new Set();setWays(waysNow().filter((_,i)=>i!==way));way=Math.max(0,way-1);$('#main').classList.add('still');drawMain();toast(f+' deleted.',true)},
  grow(){const l=rowsNow();if(l.length<9)return growChart(l);
   openDlg(`<form data-stay id="pick8"><h2>Which eight?</h2><p class="mute">A chart has eight main areas. The list itself stays as it is.</p><div>${l.map((i,n)=>`<label class="check"><input type="checkbox" value="${n}" ${n<8?'checked':'disabled'}>${esc(i.t||i.n)}</label>`).join('')}</div><div class="btns"><button type="button" data-do="closedlg">Cancel</button><button type="button" class="main" data-do="grow8">Make chart</button></div></form>`)},
  grow8(){const l=rowsNow(),n=[...document.querySelectorAll('#pick8 input:checked')].map(i=>l[i.value]);if(!n.length)return;$('#dlg').close();growChart(n)},
@@ -404,7 +414,7 @@ const DO={
  async zoom(){const k=keyAt(sel),c=ui.chart,had=chartsAt(c,'p'+k[1]).find(b=>b.link==='block'),r=had?had.id:await attempt(()=>blockChart(c,+k[1]));if(r)go(r,posOf('p'+k[2],true))},
  colour(b){edit({c:b.dataset.v});drawPanel()},
  feel(b){const n=+b.dataset.v;edit({s:cur().s===n?0:n});drawPanel();$(`[data-do=feel][data-v="${n}"]`).focus({preventScroll:true})},
- wayfeel(b){const n=+b.dataset.v;setPaths(pathsNow().map((p,i)=>i===way?{...p,f:p.f===n?0:n}:p));$('#main').classList.add('still');drawMain();$(`[data-do=wayfeel][data-v="${n}"]`).focus({preventScroll:true})},
+ wayfeel(b){const n=+b.dataset.v;setWays(waysNow().map((p,i)=>i===way?{...p,f:p.f===n?0:n}:p));$('#main').classList.add('still');drawMain();$(`[data-do=wayfeel][data-v="${n}"]`).focus({preventScroll:true})},
  clear(){edit({t:'',n:'',h:'',c:'',s:0,l:[],w:[]});drawPanel()},
  new(b){mark();const x=make(null,'none');if(b?.dataset.p)x.p=b.dataset.p;save();go(x.id);writeHere()},
  async delchart(){const id=ui.chart,n=under(id).length,p=S.charts[id].parent;
@@ -609,7 +619,7 @@ document.addEventListener('submit',e=>{if(e.target.id==='newproj'){e.preventDefa
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(t.id==='title')edit({t:t.value},'t');
  else if(t.id==='newitem')draft=t.value;
- else if(t.id==='wayname'){const w=pathsNow();setPaths(w.map((p,i)=>i===way?{...p,t:t.value}:p),'way'+way);const b=$(`[data-do=way][data-v="${way}"]`);if(b)b.lastElementChild.textContent=t.value.trim()||'Path '+(way+1)}
+ else if(t.id==='wayname'){const w=waysNow();setWays(w.map((p,i)=>i===way?{...p,t:t.value}:p),'way'+way);const b=$(`[data-do=way][data-v="${way}"]`);if(b)b.querySelector('span').textContent=wayName({t:t.value.trim()},way)}
  else if(d.item){const n=+t.id.slice(1);setRows(rowsNow().map((i,j)=>j===n?{...i,[d.item]:t.value}:i),d.item+n,false)}
  else if(t.id==='notes')edit({n:t.value},'n');
  else if(t.id==='anycolour')edit({c:t.value},'c');
