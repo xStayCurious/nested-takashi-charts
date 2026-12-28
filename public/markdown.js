@@ -1,8 +1,8 @@
-// Charts as Markdown: one file per chart, plus "Settings.md" and "Loose thoughts.md".
+// Charts as Markdown: one file per chart, plus "Settings.md", "Loose thoughts.md" and, once there are any, "Projects.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,FEELINGS,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,tidy,tidyPaths} from './model.js';
+import {S,FEELINGS,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,filled,tidy,tidyPaths} from './model.js';
 
-export const SETTINGS='@settings',THOUGHTS='@thoughts';
+export const SETTINGS='@settings',THOUGHTS='@thoughts',PROJECTS='@projects';
 const EMPTY='(empty)';
 // Written as {feeling: reaching}. Files from before feelings had {stage: taking shape} instead.
 const OLD=['','just an idea','taking shape','part of my life'];
@@ -18,7 +18,7 @@ const lc=s=>s.trim().toLowerCase();
 
 /* A horizon is written by name, or by id when the name is blank, repeated or looks like something else. */
 export const horizonToken=(h,list=S.horizons)=>{const n=h.name.trim();
- return n&&!n.startsWith('#')&&!/^(id|stage|feeling):/i.test(n)&&list.filter(x=>lc(x.name)===lc(n)).length===1?n:'id:'+h.id};
+ return n&&!n.startsWith('#')&&!/^(id|stage|feeling|project):/i.test(n)&&list.filter(x=>lc(x.name)===lc(n)).length===1?n:'id:'+h.id};
 
 /* ---------- File names ---------- */
 function stem(t){
@@ -27,7 +27,7 @@ function stem(t){
  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(x)?x+' chart':x;
 }
 export function fileNames(foreign=new Set()){
- const used=new Set(['settings.md','loose thoughts.md',...foreign]),out={};
+ const used=new Set(['settings.md','loose thoughts.md',...(S.projects.length?['projects.md']:[]),...foreign]),out={};
  for(const id of Object.keys(S.charts).sort()){
   const b=stem(nameOf(id));let n=b;
   for(let i=2;used.has((n+'.md').toLowerCase());i++)n=b+' '+i;
@@ -41,6 +41,7 @@ const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[
 /* A square's list and paths. The + keeps them apart from the squares, which use -. */
 const extras=(v,pad)=>[['List',tidy(v.l)],...tidyPaths(v.w).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
  `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${i.h?' {here}':''}`,...notes(i.n,pad+'    ')])]:[]);
+const projectOf=x=>{const p=S.projects.find(p=>p.id===x.p);return p&&horizonToken(p,S.projects)};
 function chartText(id,names){
  const x=S.charts[id];
  const line=k=>{const v=cell(id,k),h=S.horizons.find(h=>h.id===v.h),kids=chartsAt(id,k).filter(c=>c.id!==id).sort((a,b)=>a.id<b.id?-1:1); // same order on every device
@@ -50,6 +51,7 @@ function chartText(id,names){
  const last=f=>EIGHT.findLast(f)??-1;
  const o=['---','harada: chart','id: '+id];
  if(x.parent)o.push(`parent: "[[${names[x.parent.c]}]]"`,'parent-id: '+x.parent.c,'square: '+x.parent.k,'link: '+{none:'separate',goal:'centre',block:'3x3'}[x.link]);
+ if(projectOf(x))o.push(`project: "${projectOf(x)}"`);
  o.push(...(x.fm||[]),'---','','# '+line('g'),...under('g',''));
  const lp=last(i=>live('p'+i)||EIGHT.some(j=>live('a'+i+j)));
  for(let i=0;i<=lp;i++){
@@ -64,11 +66,14 @@ const PREF={palette:'palette',shape:'squares',size:'text-size',look:'appearance'
 function settingsText(){const p=S.prefs;
  return['---','harada: settings',...Object.entries(PREF).map(([k,n])=>`${n}: ${p[k]}`),'link-by-default: '+(p.linkDefault?'yes':'no'),'open-for-reading: '+(p.readFirst?'yes':'no'),'word-centre: '+enc(p.terms.g),'word-pillar: '+enc(p.terms.p),'word-square: '+enc(p.terms.a),'---','','# Settings','','## Horizons','',
   ...S.horizons.map(h=>`- ${enc(h.name)} {id:${h.id}} {${h.color.toLowerCase()}}`)].join('\n')+'\n'}
-const thoughtsText=()=>['---','harada: thoughts','---','','# Loose thoughts','',...S.inbox.filter(t=>t.t.trim()).map(t=>'- '+enc(t.t))].join('\n')+'\n';
+const thoughtsText=()=>['---','harada: thoughts','---','','# Loose thoughts','',...S.inbox.filter(filled).flatMap(v=>{const h=S.horizons.find(h=>h.id===v.h),p=projectOf(v);
+ return[`- ${enc(v.t||'')}${h?` {${horizonToken(h)}}`:''}${p?` {project: ${p}}`:''}${feeling(v.s)}${v.c?` {${v.c.toLowerCase()}}`:''} {id:${v.id}}`,...notes(v.n,'  '),...extras(v,'  ')]})].join('\n')+'\n';
+const projectsText=()=>['---','harada: projects','---','','# Projects','',...S.projects.map(p=>`- ${enc(p.name)} {id:${p.id}} {${p.color.toLowerCase()}}`)].join('\n')+'\n';
 
 /* Every file for the current state: Map of key -> {name,text}. */
 export function toFiles(foreign){
  const names=fileNames(foreign),m=new Map([[SETTINGS,{name:'Settings.md',text:settingsText()}],[THOUGHTS,{name:'Loose thoughts.md',text:thoughtsText()}]]);
+ if(S.projects.length)m.set(PROJECTS,{name:'Projects.md',text:projectsText()});
  for(const x of all())m.set(x.id,{name:names[x.id]+'.md',text:chartText(x.id,names)});
  return m;
 }
@@ -85,18 +90,52 @@ function front(text){
  }
  return{map,order,body:L.slice(end+1)};
 }
-/* "Text {Horizon} {#colour} -> [[Chart]]" */
-function item(raw){
+/* Horizons and projects are both lists of names with a colour. */
+const named=body=>body.filter(l=>/^[-*] /.test(l)).map(l=>{let r=l.slice(2),id='';
+ r=r.replace(/\s\{id:([a-z0-9]+)\}/i,(m,i)=>(id=i,''));const v=item(r);
+ return{id:ID.test(id)?id:'n'+hash(lc(v.t||'')),name:v.t||'',color:v.c||'#7a7484'}});
+/* "Text {Horizon} {#colour} -> [[Chart]]". Only loose items name a project. */
+function item(raw,loose){
  let t=raw.trim().replace(/\s*->(\s*\[\[[^\]]*\]\])+\s*$/,'');const v={};
  for(let m;m=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(t);){
   const g=m[1].trim();
-  const s=feelingOf(g);
-  if(s>0&&!v.s)v.s=s;else if(s)break;
+  const s=feelingOf(g),pj=loose&&/^project:\s*(.+)$/i.exec(g);
+  if(pj&&!v.pj)v.pj=pj[1];else if(s>0&&!v.s)v.s=s;else if(s)break;
   else if(HEX.test(g)&&!v.c)v.c=g.toLowerCase();else if(!HEX.test(g)&&!v.hz)v.hz=g;else break;
   t=t.slice(0,m.index);
  }
  const x=dec(t);if(x)v.t=x.slice(0,400);
  return v;
+}
+/* Lists, paths and their notes under a line. st.sub is the one being read; get() gives the square they belong to.
+   Returns whether the line was one of them. */
+function nested(l,st,get){let m;
+ if(m=/^(\s*)\+ (?:(list)|path(?::\s*(.*))?)\s*$/i.exec(l)){const v=get(),p={t:m[3]||'',s:[]};
+  p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));if(m[2])v.l??=[];else(v.w??=[]).push(p);st.sub={list:m[2]?v.l:p.s,path:!m[2],in:m[1].length};return true}
+ const sub=st.sub;if(!sub||!l.trim())return false;
+ if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
+  const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);return true}
+ const i=sub.list.at(-1);
+ if(i&&(m=/^(\s*)> ?(.*)$/.exec(l))&&m[1].length>sub.in){i.n=i.n===undefined?m[2]:i.n+'\n'+m[2];return true}
+ st.sub=null;return false;
+}
+const addNote=(v,l)=>{v.n=v.n===undefined?l:v.n+'\n'+l};
+function finish(v){
+ if(v.n!==undefined){v.n=v.n.slice(0,20000);if(!v.n.trim())delete v.n}
+ if(v.l){v.l=tidy(v.l);if(!v.l.length)delete v.l}
+ if(v.w){v.w=tidyPaths(v.w);if(!v.w.length)delete v.w}
+ return v;
+}
+/* Loose items have an id of their own, so that one can be renamed here and added to there. Older files had only text. */
+function looseItems(body){
+ const list=[],st={};
+ for(const l of body){let m;const v=list.at(-1);
+  if(v&&nested(l,st,()=>v))continue;
+  if(m=/^[-*]\s+(.*)$/.exec(l)){let id='';const r=m[1].replace(/\s*\{id:([a-z0-9]+)\}\s*$/i,(x,i)=>(id=i,''));list.push({...item(r,true),...(ID.test(id)?{id}:{})})}
+  else if(v&&(m=/^\s*> ?(.*)$/.exec(l)))addNote(v,m[1]);
+  else if(v&&l.trim())addNote(v,l.trim());
+ }
+ return list.map(finish).filter(filled);
 }
 const KNOWN=['harada','id','parent','parent-id','square','link'];
 /* Returns null for files that aren't ours, such as other notes in the same folder. */
@@ -106,38 +145,28 @@ export function parseFile(name,text){
  if(kind==='settings'){
   const prefs={linkDefault:map['link-by-default']!=='no',readFirst:map['open-for-reading']!=='no',terms:{g:dec(map['word-centre']||''),p:dec(map['word-pillar']||''),a:dec(map['word-square']||'')}};
   for(const k in PREF)prefs[k]=map[PREF[k]];
-  const horizons=body.filter(l=>/^[-*] /.test(l)).map(l=>{let r=l.slice(2),id='';
-   r=r.replace(/\s\{id:([a-z0-9]+)\}/i,(m,i)=>(id=i,''));const v=item(r);
-   return{id:ID.test(id)?id:'n'+hash(lc(v.t||'')),name:v.t||'',color:v.c||'#7a7484'}});
+  const horizons=named(body);
   return{key:SETTINGS,prefs,horizons};
  }
- if(kind==='thoughts')return{key:THOUGHTS,list:body.filter(l=>/^[-*] /.test(l)).map(l=>dec(l.slice(2))).filter(Boolean)};
+ if(kind==='thoughts')return{key:THOUGHTS,list:looseItems(body)};
+ if(kind==='projects')return{key:PROJECTS,projects:named(body)};
  if(kind!=='chart')return null;
- const cells={};let at='g',seen=false,p=-1,a=-1,sub=null;
- const note=(l)=>{const v=cells[at]??={};v.n=v.n===undefined?l:v.n+'\n'+l};
+ const cells={};let at='g',seen=false,p=-1,a=-1;const st={};
+ const note=l=>addNote(cells[at]??={},l);
  for(const l of body){let m;
-  if(m=/^(\s*)\+ (?:(list)|path(?::\s*(.*))?)\s*$/i.exec(l)){const v=cells[at]??={},p={t:m[3]||'',s:[]};
-   p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));if(m[2])v.l??=[];else(v.w??=[]).push(p);sub={list:m[2]?v.l:p.s,path:!m[2],in:m[1].length};continue}
-  if(sub&&l.trim()){
-   if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
-    const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);continue}
-   const i=sub.list.at(-1);
-   if(i&&(m=/^(\s*)> ?(.*)$/.exec(l))&&m[1].length>sub.in){i.n=i.n===undefined?m[2]:i.n+'\n'+m[2];continue}
-   sub=null;
-  }
+  if(nested(l,st,()=>cells[at]??={}))continue;
   if(!seen&&(m=/^#\s+(.*)$/.exec(l))){seen=true;at='g';cells.g={...cells.g,...item(m[1])}}
   else if(p<7&&(m=/^##\s+(.*)$/.exec(l))){at='p'+ ++p;a=-1;cells[at]=item(m[1])}
   else if(p>=0&&a<7&&(m=/^[-*]\s+(.*)$/.exec(l))){at='a'+p+ ++a;cells[at]=item(m[1])}
   else if(m=/^\s*> ?(.*)$/.exec(l))note(m[1]);
   else if(l.trim()){if(p>=0&&/^[-*]\s/.test(l))at='p'+p;note(l.trim())}
  }
- for(const k in cells){if(cells[k].n!==undefined){cells[k].n=cells[k].n.slice(0,20000);if(!cells[k].n.trim())delete cells[k].n}
-  for(const f of['l','w'])if(cells[k][f]){cells[k][f]=f==='w'?tidyPaths(cells[k][f]):tidy(cells[k][f]);if(!cells[k][f].length)delete cells[k][f]}
-  if(!Object.keys(cells[k]).length)delete cells[k]}
+ for(const k in cells)if(!Object.keys(finish(cells[k])).length)delete cells[k];
  const base=name.replace(/\.md$/i,''),id=ID.test(map.id||'')?map.id:'f'+hash(lc(base));
  const pid=ID.test(map['parent-id']||'')?map['parent-id']:'',pname=/\[\[([^\]|]+)/.exec(map.parent||'')?.[1]||'';
  const k=KEY.test(map.square||'')&&map.square!=='g'?map.square:'';
- return{key:id,id,base,cells,fm:order.filter(o=>!KNOWN.includes(o.key)).flatMap(o=>o.lines),
+ const top=!map.parent&&!map['parent-id'];
+ return{key:id,id,base,cells,pj:top&&map.project||'',fm:order.filter(o=>!KNOWN.includes(o.key)&&!(top&&o.key==='project'&&map.project)).flatMap(o=>o.lines),
   parentId:pid,parentName:pname,k,link:k&&(pid||pname)?{centre:'goal','3x3':k[0]==='p'?'block':'goal'}[map.link]||'none':'none'};
 }
 /* Squares a chart file repeats from its parent because of the link. */

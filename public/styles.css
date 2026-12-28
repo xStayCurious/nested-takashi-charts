@@ -317,3 +317,14 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 #inside summary svg{width:16px;height:16px}#inside .li:last-child{border-bottom:0}
 .within .love{fill:var(--accent)}.sq .feel .within .love,.li .within .love{color:var(--accent)!important}
 .one .sq:has(.in):has(.within) .in{bottom:28%}.one .sq:has(.in):has(.within)>span{margin-bottom:26px}.one .sq.f4:has(.in):has(.within) .in{bottom:33%}
+
+/* Loose items and projects */
+.li .ok{display:flex;align-items:center;gap:3px;font-size:13px}
+#addthought{margin:14px 0}#addthought .thought{border:0}
+.one-loose #title{font-size:21px;font-weight:700}.one-loose>.btns{margin:12px 0 18px}.one-loose label{margin-top:14px}
+.placing{border:2px solid var(--accent);position:sticky;top:0;z-index:4}
+.pname{display:flex;align-items:center;gap:10px;margin:14px 0 20px}.pname #pname{flex:1;font-size:24px;font-weight:800;border-color:transparent;background:none;padding-left:6px}.pname #pname:hover,.pname #pname:focus{border-color:var(--line)}
+.pname #pcolour{width:42px;height:42px;padding:4px;flex:none}
+.out h2{margin-top:22px}.out .btns select{width:auto;max-width:100%}.out .btns{justify-content:flex-start}
+.pair-row{display:flex;align-items:center}.pair-row .li{flex:1;min-width:0}
+.pdot{width:11px;height:11px;border-radius:3px;flex:none;border:3px solid var(--c)}

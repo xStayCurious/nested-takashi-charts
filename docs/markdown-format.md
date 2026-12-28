@@ -1,6 +1,6 @@
 # The Markdown format
 
-One file per chart, plus `Settings.md` and `Loose thoughts.md`. The files are meant to be read and edited by hand.
+One file per chart, plus `Settings.md`, `Loose thoughts.md` and, if you have projects, `Projects.md`. The files are meant to be read and edited by hand.
 
 ```markdown
 ---
@@ -50,7 +50,21 @@ link: 3x3
 - `id` is the chart's permanent identity. Leave it out of a new file and the app adds one.
 - `square` is where the chart sits in its parent: `p0` to `p7` for a pillar, `a00` to `a77` for pillar then square.
 - `link` is `separate`, `centre` or `3x3`.
+- `project` is the name of the project a chart belongs to. Charts inside other charts go wherever their outermost chart goes.
 - Anything else, such as Obsidian tags, is kept as it is.
+
+## Loose items and projects
+
+`Loose thoughts.md` holds everything that isn't in a chart yet. Each line can carry the same things as a square, plus a project:
+
+```markdown
+- Books on Sudan {project: Arabic year} {feeling: curious} {id:abc123}
+  > Ask around for more.
+  + List
+    - Season of Migration to the North
+```
+
+`{id:…}` lets devices recognise an item after it is renamed. Leave it out of new lines and the app adds one. `Projects.md` is a plain list of project names and colours. An unknown project name creates a new project.
 
 ## Good to know
 

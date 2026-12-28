@@ -93,6 +93,28 @@ test('a feeling is seen from every level above it',()=>{
  for(let i=0;i<150;i++){const ids=Object.keys(S.charts);make({c:ids[i%ids.length],k:'a'+(i%8)+(i%7)},'goal')}
  const t=performance.now(),f=feelingsWithin();for(let p=0;p<81;p++)if(p!==40)f('life',keyAt(p));assert(performance.now()-t<150,'slow');
 });
+test('loose items and projects survive the trip and merge between devices',async()=>{
+ const io=remote(),A=device(example()),B=device(example()),L=(...t)=>t.map(t=>({t}));
+ await sync(io,A);await sync(io,B);assert(![...io.fs.values()].some(f=>f.name==='Projects.md'));
+ on(A,()=>{S.projects=[{id:'pa',name:'Move: abroad',color:'#112233'}];S.charts.life.p='pa';S.inbox.push({id:'q1',t:'Pack',n:'why\nnot',l:L('socks','{a}'),w:[{t:'Visa',f:2,s:[{t:'ask',h:1}]}],s:4,p:'pa'},{id:'q2',l:L('untitled list')})});
+ await sync(io,A);await sync(io,B);assert.deepEqual(B.s.inbox,A.s.inbox);assert.equal(B.s.charts.life.p,'pa');assert.deepEqual(B.s.projects,A.s.projects);
+ assert.match([...io.fs.values()].find(f=>f.name.startsWith('A life')).text,/project: "Move: abroad"/);
+ // renamed here, added to there, in a renamed project
+ on(A,()=>{S.inbox.find(x=>x.id==='q1').t='Pack light';S.projects[0].name='Japan'});on(B,()=>{S.inbox.find(x=>x.id==='q1').l.push({t:'hat'});S.inbox.push({id:'zz',t:'Same'})});
+ on(A,()=>S.inbox.push({id:'yy',t:'Same'}));
+ for(const d of[A,B,A,B])await sync(io,d);
+ assert.deepEqual(texts(A.s),texts(B.s));const q=A.s.inbox.find(x=>x.id==='q1');assert.equal(q.t,'Pack light');assert.equal(q.l.length,3);assert.equal(A.s.projects[0].name,'Japan');assert.equal(A.s.inbox.filter(x=>x.t==='Same').length,1);
+ on(B,()=>{S.projects=[];setS(normalise(S))});await sync(io,B);await sync(io,A);
+ assert.deepEqual(A.s.projects,[]);assert.equal(A.s.charts.life.p,undefined);assert(A.s.inbox.some(x=>x.id==='q1'),'things in a deleted project stay');assert(![...io.fs.values()].some(f=>f.name==='Projects.md'));
+});
+test('loose thoughts saved before they had ids do not double up',async()=>{
+ const io=remote(),A=device(example()),B=device(example());B.s.inbox=B.s.inbox.map((t,i)=>({...t,id:'other'+i}));await sync(io,A);
+ const old=[...io.fs].find(([,f])=>f.name==='Loose thoughts.md'),text=old[1].text.replace(/ \{id:\w+\}/g,'');await io.write(old[0],old[1].name,text);
+ for(const d of[A,B])for(const f of Object.values(d.rec.files))if(f.name==='Loose thoughts.md'){f.text=text;f.rev=''}
+ for(const d of[A,B,A,B])await sync(io,d);assert.equal(A.s.inbox.length,2);assert.deepEqual(A.s.inbox,B.s.inbox);
+ const s=load([{name:'Loose thoughts.md',text:'---\nharada: thoughts\n---\n- by hand {project: Garden}\n  stray\n  + List\n    - seeds'}]);
+ assert.equal(s.projects[0].name,'Garden');assert.deepEqual(s.inbox[0].l,[{t:'seeds'}]);assert.equal(s.inbox[0].n,'stray');assert.equal(s.inbox[0].p,s.projects[0].id);
+});
 test('the older progress marks become feelings',()=>{
  const c=Object.values(load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n## Piano {stage: just an idea}\n- a {Stage: Part of my life}\n- b {feeling: reaching}\n- c {feeling: Needs care}\n- d {feeling: curious}\n- e {feeling: resting}'}]).charts)[0].cells;
  assert.deepEqual([c.p0,c.a00,c.a01,c.a02,c.a03,c.a04],[{t:'Piano',s:1},{t:'a',s:3},{t:'b',s:2},{t:'c',s:4},{t:'d',s:5},{t:'e',s:6}]);
@@ -180,7 +202,10 @@ test('random edits on three devices always converge',async()=>{
   for(let step=0;step<25;step++){
    const d=D[rnd(3)];setS(d.s);
    const ids=Object.keys(S.charts),id=ids[rnd(ids.length)],k=['g','p'+rnd(3),'a'+rnd(3)+rnd(3)][rnd(3)];
-   switch(rnd(9)){
+   switch(rnd(12)){
+    case 9:if(rnd(2)&&S.projects.length)S.projects.splice(rnd(S.projects.length),1);else S.projects.push({id:'p'+d.rec.root+ ++n,name:['Home','Work'][rnd(2)],color:'#445566'});setS(normalise(S));break;
+    case 10:{const pj=S.projects[rnd(S.projects.length||1)]?.id,x=S.inbox[rnd(S.inbox.length||1)];if(rnd(2)&&x){if(pj)x.p=pj;x.l=[...(x.l||[]),{t:'l'+rnd(4)}]}else for(const y of Object.values(S.charts))if(!y.parent&&pj)y.p=pj;setS(normalise(S));break}
+    case 11:if(S.inbox.length){const x=S.inbox[rnd(S.inbox.length)];if(rnd(2))x.t='re '+rnd(5);else S.inbox=S.inbox.filter(y=>y!==x)}break;
     case 7:case 8:{const v=cell(id,k),f=rnd(2)?'l':'w',ways=f==='w'?(v.w||[]).map(p=>({...p})):0,wi=ways?rnd(3):0,x=((ways?ways[wi]?.s:v.l)||[]).map(i=>({...i})),at=rnd(x.length+1);
      if(rnd(3)&&x.length)x.splice(at,1);else if(rnd(2)&&x[at])x[at].n='n'+n++;else x.splice(at,0,{t:'item'+rnd(5)});
      if(f==='w')x.forEach((i,j)=>{delete i.h;if(j===at)i.h=1});if(ways){if(wi<ways.length)ways[wi].s=x;else ways.push({t:['','A','B'][rnd(3)],s:x})}
