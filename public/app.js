@@ -137,11 +137,14 @@ function preview(k,on){
  }
  return`<svg viewBox="-1 -1 87 87" aria-hidden="true">${r}</svg>`;
 }
+let more=false,shown=''; // Extra options start closed on every square
 function drawPanel(){
  const p=$('#panel');
  p.hidden=ui.page!=='chart'||ui.view==='read';$('#app').style.gridTemplateColumns=p.hidden&&innerWidth>1120?'256px minmax(0,1fr)':'';
  if(p.hidden)return;
  const c=ui.chart,k=keyAt(sel),v=cell(c,k),list=chartsAt(c,k),x=S.charts[c];
+ if(shown!==c+k){shown=c+k;more=false}
+ const has=[v.n&&'notes',S.horizons.find(h=>h.id===v.h)?.name,S.prefs.progress&&v.s&&STAGES[v.s]].filter(Boolean).join(', ');
  const where=k==='g'?'Centre of this chart':k[0]==='p'?`${term(k)} ${+k[1]+1} of 8`:`${term(k)} in ${text(c,'p'+k[1])||term('p')+' '+(+k[1]+1)}`;
  let d='';
  if(k==='g')d=x.parent?`<button data-do="up">Go up to ${esc(nameOf(x.parent.c))}</button>`:'';
@@ -157,12 +160,13 @@ function drawPanel(){
  }
  const free=!v.t&&S.inbox.length?`<label>Place a loose thought here<select id="place"><option value="">Choose one</option>${S.inbox.map(t=>`<option value="${t.id}">${esc(t.t)}</option>`).join('')}</select></label>`:'';
  p.innerHTML=`<div class="phead"><h3>${esc(where)}</h3><button id="shut" class="bare" data-do="shut">Close</button></div>
- <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${free}${d}
+ <textarea id="title" rows="2" maxlength="400" aria-label="Text" placeholder="${k==='g'?'What is this chart about?':'Write a thought'}">${esc(v.t||'')}</textarea>${d}
+ <details id="more" ${more?'open':''}><summary>Extra options${has?`<small>${esc(has)}</small>`:''}</summary>${free}
  <label>Notes<textarea id="notes" rows="4" maxlength="20000" placeholder="Why it matters, what it looks like, open questions">${esc(v.n||'')}</textarea></label>
  <label>Horizon<select id="horizon"><option value="">None</option>${S.horizons.map(h=>`<option value="${h.id}" ${h.id===v.h?'selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
  ${S.prefs.progress?`<div><small>Where it stands</small><div class="seg">${STAGES.map((l,i)=>`<button data-do="stage" data-v="${i}" aria-pressed="${(v.s||0)===i}">${l||'Not set'}</button>`).join('')}</div></div>`:''}
  <div><small>Colour${k[0]==='p'?' for this 3×3':''}</small><div class="sw"><button class="none" data-do="colour" data-v="" aria-pressed="${!v.c}">Default</button>${[...new Set(PALETTES[S.prefs.palette])].map(h=>`<button style="--c:${h}" data-do="colour" data-v="${h}" aria-label="Colour ${h}" aria-pressed="${v.c===h}"></button>`).join('')}<input type="color" id="anycolour" aria-label="Any colour" value="${colour(c,k)}"></div></div>
- <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Swap</button>'}<button data-do="delchart">Delete chart</button></div>`;
+ <div class="btns" style="justify-content:flex-start"><button data-do="clear" ${Object.keys(v).length?'':'disabled'}>Clear square</button>${k==='g'?'':'<button data-do="move">Swap</button>'}<button data-do="delchart">Delete chart</button></div></details>`;
 }
 function render(anim){
  if(!Object.hasOwn(S.charts,ui.chart)){ui.chart=all().find(x=>!x.parent)?.id;sel=40}
@@ -407,6 +411,7 @@ document.addEventListener('click',e=>{
  if(twice){const o=chartsAt(ui.chart,keyAt(pos));return void(o.length?go(o[0].id):writeHere())}
  select(pos);$(`#main [data-pos="${sel}"]`).focus({preventScroll:true});
 });
+document.addEventListener('toggle',e=>{if(e.target.id==='more'){more=e.target.open;if(more&&innerWidth<=1120)e.target.scrollIntoView({block:'start',behavior:'smooth'})}},true);
 document.addEventListener('submit',e=>{if('stay'in e.target.dataset)return e.preventDefault();if(e.target.id!=='addthought')return;e.preventDefault();const t=$('#newthought').value.trim();if(!t)return;mark();S.inbox.unshift({id:uid(),t});save();render();$('#newthought').focus()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(t.id==='title')edit({t:t.value},'t');
