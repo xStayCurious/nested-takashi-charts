@@ -181,3 +181,16 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 #more small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #more>*+*{margin-top:16px}#more>summary+*{margin-top:4px}
 @media(max-width:1120px){#panel>*+*{margin-top:10px}}
+.ic{width:22px;height:22px;display:block}
+.seg .pic{min-width:46px;min-height:40px;display:grid;place-items:center;color:var(--mute)}
+.seg .pic[aria-pressed=true]{color:var(--accent)}
+.link.pics{justify-content:flex-start;gap:10px;background:none;padding:0}
+.link.pics>span{color:var(--mute)}.link.pics .seg{background:var(--side)}
+#words{display:flex;align-items:center;gap:7px;margin-left:auto;padding:4px 2px;min-height:44px;border:0;background:none;font-size:14px;color:var(--mute)}
+#words .ic{width:18px;height:18px}
+#words u{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}
+#words u::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--ink);transition:transform .15s}
+#words[aria-checked=true] u::after{transform:translateX(14px)}
+#words[aria-checked=true] .ic,#words[aria-checked=false] span{color:var(--ink)}
+@media(max-width:640px){.head>div:first-child{flex-basis:100%}.head{gap:10px 6px}}
+@media(max-width:640px){.head .seg button:not(.pic){padding:4px 8px}.crumbs{flex-wrap:nowrap}#words{gap:5px}}
