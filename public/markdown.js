@@ -1,9 +1,13 @@
 // Charts as Markdown: one file per chart, plus "Settings.md" and "Loose thoughts.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,STAGES,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,tidy,tidyPaths} from './model.js';
+import {S,FEELINGS,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,tidy,tidyPaths} from './model.js';
 
 export const SETTINGS='@settings',THOUGHTS='@thoughts';
 const EMPTY='(empty)';
+// Written as {feeling: reaching}. Files from before feelings had {stage: taking shape} instead.
+const OLD=['','just an idea','taking shape','part of my life'];
+const feeling=n=>n?` {feeling: ${FEELINGS[n].toLowerCase()}}`:'';
+const feelingOf=g=>{const m=/^(?:feeling|stage):\s*(.*?)\s*$/i.exec(g);if(!m)return 0;const t=m[1].toLowerCase();return Math.max(0,FEELINGS.findIndex((x,i)=>i&&(x.toLowerCase()===t||OLD[i]===t)))};
 
 /* ---------- Text ---------- */
 const enc=t=>{const x=t.trim();if(!x)return EMPTY;if(x===EMPTY)return'\\'+EMPTY;
@@ -14,7 +18,7 @@ const lc=s=>s.trim().toLowerCase();
 
 /* A horizon is written by name, or by id when the name is blank, repeated or looks like something else. */
 export const horizonToken=(h,list=S.horizons)=>{const n=h.name.trim();
- return n&&!n.startsWith('#')&&!/^(id|stage):/i.test(n)&&list.filter(x=>lc(x.name)===lc(n)).length===1?n:'id:'+h.id};
+ return n&&!n.startsWith('#')&&!/^(id|stage|feeling):/i.test(n)&&list.filter(x=>lc(x.name)===lc(n)).length===1?n:'id:'+h.id};
 
 /* ---------- File names ---------- */
 function stem(t){
@@ -35,12 +39,12 @@ export function fileNames(foreign=new Set()){
 /* ---------- Writing ---------- */
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
 /* A square's list and paths. The + keeps them apart from the squares, which use -. */
-const extras=(v,pad)=>[['List',tidy(v.l)],...tidyPaths(v.w).map(p=>['Path',p.s,p.t])].flatMap(([name,list,called])=>list.length||called?[pad+'+ '+name+(called?': '+enc(called):''),...list.flatMap((i,n)=>[
+const extras=(v,pad)=>[['List',tidy(v.l)],...tidyPaths(v.w).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
  `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${i.h?' {here}':''}`,...notes(i.n,pad+'    ')])]:[]);
 function chartText(id,names){
  const x=S.charts[id];
  const line=k=>{const v=cell(id,k),h=S.horizons.find(h=>h.id===v.h),kids=chartsAt(id,k).filter(c=>c.id!==id).sort((a,b)=>a.id<b.id?-1:1); // same order on every device
-  return enc(v.t||'')+(h?` {${horizonToken(h)}}`:'')+(v.s?` {stage: ${STAGES[v.s].toLowerCase()}}`:'')+(v.c?` {${v.c.toLowerCase()}}`:'')+(kids.length?' ->'+kids.map(c=>` [[${names[c.id]}]]`).join(''):'')};
+  return enc(v.t||'')+(h?` {${horizonToken(h)}}`:'')+feeling(v.s)+(v.c?` {${v.c.toLowerCase()}}`:'')+(kids.length?' ->'+kids.map(c=>` [[${names[c.id]}]]`).join(''):'')};
  const live=k=>Object.keys(cell(id,k)).length>0||chartsAt(id,k).some(c=>c.id!==id);
  const under=(k,pad)=>{const v=cell(id,k);return[...notes(v.n,pad),...extras(v,pad)]};
  const last=f=>EIGHT.findLast(f)??-1;
@@ -58,7 +62,7 @@ function chartText(id,names){
 }
 const PREF={palette:'palette',shape:'squares',size:'text-size',look:'appearance'};
 function settingsText(){const p=S.prefs;
- return['---','harada: settings',...Object.entries(PREF).map(([k,n])=>`${n}: ${p[k]}`),'link-by-default: '+(p.linkDefault?'yes':'no'),'progress: '+(p.progress?'yes':'no'),'open-for-reading: '+(p.readFirst?'yes':'no'),'word-centre: '+enc(p.terms.g),'word-pillar: '+enc(p.terms.p),'word-square: '+enc(p.terms.a),'---','','# Settings','','## Horizons','',
+ return['---','harada: settings',...Object.entries(PREF).map(([k,n])=>`${n}: ${p[k]}`),'link-by-default: '+(p.linkDefault?'yes':'no'),'open-for-reading: '+(p.readFirst?'yes':'no'),'word-centre: '+enc(p.terms.g),'word-pillar: '+enc(p.terms.p),'word-square: '+enc(p.terms.a),'---','','# Settings','','## Horizons','',
   ...S.horizons.map(h=>`- ${enc(h.name)} {id:${h.id}} {${h.color.toLowerCase()}}`)].join('\n')+'\n'}
 const thoughtsText=()=>['---','harada: thoughts','---','','# Loose thoughts','',...S.inbox.filter(t=>t.t.trim()).map(t=>'- '+enc(t.t))].join('\n')+'\n';
 
@@ -86,7 +90,7 @@ function item(raw){
  let t=raw.trim().replace(/\s*->(\s*\[\[[^\]]*\]\])+\s*$/,'');const v={};
  for(let m;m=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(t);){
   const g=m[1].trim();
-  const s=/^stage:/i.test(g)?STAGES.findIndex((x,i)=>i&&lc(x)===lc(g.slice(6))):0;
+  const s=feelingOf(g);
   if(s>0&&!v.s)v.s=s;else if(s)break;
   else if(HEX.test(g)&&!v.c)v.c=g.toLowerCase();else if(!HEX.test(g)&&!v.hz)v.hz=g;else break;
   t=t.slice(0,m.index);
@@ -100,7 +104,7 @@ export function parseFile(name,text){
  const f=front(text);if(!f)return null;
  const{map,order,body}=f,kind=map.harada;
  if(kind==='settings'){
-  const prefs={linkDefault:map['link-by-default']!=='no',progress:map.progress==='yes',readFirst:map['open-for-reading']!=='no',terms:{g:dec(map['word-centre']||''),p:dec(map['word-pillar']||''),a:dec(map['word-square']||'')}};
+  const prefs={linkDefault:map['link-by-default']!=='no',readFirst:map['open-for-reading']!=='no',terms:{g:dec(map['word-centre']||''),p:dec(map['word-pillar']||''),a:dec(map['word-square']||'')}};
   for(const k in PREF)prefs[k]=map[PREF[k]];
   const horizons=body.filter(l=>/^[-*] /.test(l)).map(l=>{let r=l.slice(2),id='';
    r=r.replace(/\s\{id:([a-z0-9]+)\}/i,(m,i)=>(id=i,''));const v=item(r);
@@ -112,7 +116,8 @@ export function parseFile(name,text){
  const cells={};let at='g',seen=false,p=-1,a=-1,sub=null;
  const note=(l)=>{const v=cells[at]??={};v.n=v.n===undefined?l:v.n+'\n'+l};
  for(const l of body){let m;
-  if(m=/^(\s*)\+ (?:(list)|path(?::\s*(.*))?)\s*$/i.exec(l)){const v=cells[at]??={},p={t:dec(m[3]||''),s:[]};if(m[2])v.l??=[];else(v.w??=[]).push(p);sub={list:m[2]?v.l:p.s,path:!m[2],in:m[1].length};continue}
+  if(m=/^(\s*)\+ (?:(list)|path(?::\s*(.*))?)\s*$/i.exec(l)){const v=cells[at]??={},p={t:m[3]||'',s:[]};
+   p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));if(m[2])v.l??=[];else(v.w??=[]).push(p);sub={list:m[2]?v.l:p.s,path:!m[2],in:m[1].length};continue}
   if(sub&&l.trim()){
    if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
     const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);continue}

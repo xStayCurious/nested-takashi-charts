@@ -156,8 +156,6 @@ dialog form{display:grid;gap:16px}
 .row a.go,a.btn{color:inherit;text-decoration:none;min-height:40px}
 a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
 .page{overflow:auto;padding:clamp(24px,5vw,64px) 18px}.page article{max-width:660px;margin:auto}.page article>*+*{margin-top:14px}.page h2{margin-top:36px;font-size:24px}.page h3{margin-top:24px;font-size:17px;color:var(--ink)}.page a{color:var(--accent)}
-.pips{position:absolute;bottom:7%;left:50%;transform:translateX(-50%);display:flex;gap:2px}.pips u{width:max(4px,.62cqw);height:max(4px,.62cqw);border-radius:50%;border:1px solid;opacity:.75}.pips u.on{background:currentColor}
-.one .pips u{width:7px;height:7px}
 .read{max-width:1040px;font-size:17px}
 .read .n{color:var(--mute);white-space:pre-line;margin-top:4px;overflow-wrap:break-word}
 .read>.n{font-size:19px;max-width:62ch;margin-bottom:26px}
@@ -273,3 +271,26 @@ a.btn{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid v
 #wayname{margin:12px 0 0;font-size:19px;font-weight:700;border-color:transparent;background:none;padding-left:8px}
 #wayname:hover,#wayname:focus{border-color:var(--line)}
 .read h4{margin:12px 0 2px;font-size:1em}
+
+/* Feelings: a pull glows and stays open, reaching rises, home is full and quiet */
+.sq .feel{position:absolute;bottom:5%;left:50%;translate:-50% 0;display:flex}
+.sq .feel svg{position:static;width:max(10px,1.5cqw);height:max(10px,1.5cqw)}.one .sq .feel svg{width:18px;height:18px}
+.sq.f1{background:var(--bg);color:var(--ink)}
+.sq.f1::before{content:"";position:absolute;inset:0;border:2px solid var(--glow);border-radius:inherit;box-shadow:0 0 9px var(--glow),inset 0 0 11px color-mix(in oklab,var(--glow) 55%,transparent);pointer-events:none;animation:pull 3.2s ease-in-out infinite alternate}
+.sq{--glow:light-dark(var(--c),color-mix(in oklab,var(--c) 68%,#fff))}
+@keyframes pull{from{opacity:1}to{opacity:.5}}
+.sq.f2{color:var(--ink);background:linear-gradient(to top,light-dark(color-mix(in oklab,var(--c) 48%,#fff),color-mix(in oklab,var(--c) 78%,#17151b)),light-dark(color-mix(in oklab,var(--c) 5%,#fff),color-mix(in oklab,var(--c) 12%,#17151b)) 92%)}
+.sq.f3.a{background:light-dark(color-mix(in oklab,var(--c) 38%,#fff),color-mix(in oklab,var(--c) 62%,#17151b))}
+.sq .feel svg{color:var(--ink)}.sq.f3.p .feel svg,.sq.f3.g .feel svg{color:var(--t)}
+.one .sq:has(.in):has(.feel) .in{bottom:24%}
+.kind q{quotes:none;display:flex}.sq .kind q svg{width:max(8px,1.1cqw);height:max(8px,1.1cqw)}.one .sq .kind q svg{width:13px;height:13px}
+.feels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.feels button{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 4px;min-height:42px;font-size:15px;white-space:nowrap}
+.feels svg,.navic svg,.said svg,.tabs svg,.ways b svg,.felt h2 svg,.glance h2 svg{width:17px;height:17px;flex:none}
+.feels button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:700}
+.feels button[data-v="1"][aria-pressed=true]{box-shadow:0 0 12px color-mix(in oklab,var(--accent) 55%,transparent)}
+.said svg{vertical-align:-3px;margin-right:3px}.ways b svg{vertical-align:-3px;margin-right:7px}
+.tabs button{display:inline-flex;align-items:center;gap:7px}.tabs button span{overflow:hidden;text-overflow:ellipsis}
+.navic{display:flex;margin-left:-4px;margin-right:-4px;color:var(--accent)}
+.felt{margin-bottom:30px}.felt h2{display:flex;align-items:center;gap:9px}
+.said svg,.ways b svg{display:inline-block}.read .said{white-space:nowrap;margin-left:6px}

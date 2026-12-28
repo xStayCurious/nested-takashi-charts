@@ -23,10 +23,10 @@ test('example survives a trip through Markdown',()=>{
  assert.deepEqual(strip(load(f)),strip(example()));
 });
 test('awkward text survives',()=>{
- const nasty=['(empty)','a {b}','{This year}','a -> [[X]]','back\\slash \\{','line one\nline two','<br>','# head','- item','> q','[ ] todo','{#aabbcc}','{stage: just an idea}','x\\','---'];
+ const nasty=['(empty)','a {b}','{This year}','a -> [[X]]','back\\slash \\{','line one\nline two','<br>','# head','- item','> q','[ ] todo','{#aabbcc}','{stage: just an idea}','{feeling: reaching}','x\\','---'];
  setS({...defaults(),charts:{}});const c=make(null,'none');
  nasty.forEach((t,i)=>put(c.id,'a'+(i>>3)+(i&7),{t,n:nasty.slice(i).join('\n')+'\n\n  end',c:i%2?'#aabbcc':'',s:i%4,h:i%3?'h2':'',l:i%3?nasty.slice(i).map((t,j)=>({t,...(j%2?{n:nasty.join('\n')}:{})})):[],w:i%2?[{s:nasty.map((t,j)=>({t,...(j===i?{h:1}:{})}))}]:[]}));
- for(const k of['g','p0','p5'])put(c.id,k,{t:'x',l:[{t:'+ List'},{n:'only a note'}],w:[{s:[{t:'{here}'},{t:'1. a',h:1}]},...nasty.map(t=>({t:t.replace(/\n/g,' '),s:[{t:'x'}]})),{t:'Named only',s:[]}]});
+ for(const k of['g','p0','p5'])put(c.id,k,{t:'x',l:[{t:'+ List'},{n:'only a note'}],w:[{s:[{t:'{here}'},{t:'1. a',h:1}]},...nasty.map(t=>({t:t.replace(/\n/g,' '),s:[{t:'x'}]})),{t:'Named only',f:3,s:[]},{f:1,s:[{t:'no name'}]}]});
  put(c.id,'p6',{c:'#112233'});
  const s=clone(normalise(S));assert.deepEqual(load([...toFiles().values()]).charts,s.charts);
 });
@@ -72,13 +72,18 @@ test('lists: both devices keep their additions and removals',async()=>{
  assert.deepEqual(A.s.charts.life.cells.a00,{t:'Books',l:[{t:'zero'},{t:'one',n:'why'},{t:'2'},{t:'one and a half'}],w:[{s:[{t:'start'},{t:'end',h:1}]}]});
 });
 test('several paths: each device can work on its own',async()=>{
- const io=remote(),A=device(example()),B=device(example()),P=(t,...s)=>({t,s:s.map(t=>({t}))}),set=(d,...w)=>on(d,()=>put('life','a51',{t:'Arabic',w}));
+ const io=remote(),A=device(example()),B=device(example()),P=(t,...s)=>({t,s:s.map(t=>({t}))}),set=(d,...w)=>on(d,()=>put('life','a51',{t:'Arabic',w})),feel=(p,f)=>({...p,f});
  set(A,P('Egyptian','a','b'),P('Levantine','c'),P('Gulf','z'));await sync(io,A);await sync(io,B);
- set(A,P('Egyptian','a','b','b2'),P('Levantine','c'),P('Moroccan'));set(B,P('Egyptian','a0','a','b'),P('Levantine','c','d'),P('Gulf','z'),P('Iraqi','q'));
+ set(A,P('Egyptian','a','b','b2'),P('Levantine','c'),P('Moroccan'));set(B,feel(P('Egyptian','a0','a','b'),2),P('Levantine','c','d'),P('Gulf','z'),P('Iraqi','q'));
  for(const d of[A,B,A])await sync(io,d);
  const w=A.s.charts.life.cells.a51.w;assert.deepEqual(B.s.charts.life.cells.a51.w,w);
  assert.deepEqual(Object.fromEntries(w.map(p=>[p.t,p.s.map(s=>s.t).join()])),{Egyptian:'a0,a,b,b2',Levantine:'c,d',Iraqi:'q',Moroccan:''});
- assert.match([...io.fs.values()].map(f=>f.text).join(),/\+ Path: Egyptian\n    1\. a0/);
+ assert.equal(w.find(p=>p.t==='Egyptian').f,2);
+ assert.match([...io.fs.values()].map(f=>f.text).join(),/\+ Path: Egyptian \{feeling: reaching\}\n    1\. a0/);
+});
+test('the older progress marks become feelings',()=>{
+ const c=Object.values(load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n## Piano {stage: just an idea}\n- a {Stage: Part of my life}\n- b {feeling: reaching}'}]).charts)[0].cells;
+ assert.deepEqual([c.p0,c.a00,c.a01],[{t:'Piano',s:1},{t:'a',s:3},{t:'b',s:2}]);
 });
 test('a list written by hand is read, and stray lines still become notes',()=>{
  const s=load([{name:'X.md',text:'---\nharada: chart\n---\n# X\n+ List\n  - top\n\n## One\n- a\n  + list\n    * first\n\n      > why\n    - second\n  > about a\n  + Path\n    1. go {here}\n    2) on\nstray\n- b'}]);
