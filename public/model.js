@@ -21,12 +21,12 @@ export const PALETTES={
  Coast:['#1c6e8c','#2a7f7a','#4d7a4a','#8a6d2f','#a8543a','#8c4a63','#5a5695','#3a628f'],
  Orchard:['#a33b2e','#a85a1a','#7d6b12','#567226','#2f7550','#6b4a2f','#8b3f5e','#5e4b7d'],
  Ink:['#3c3944','#565161','#3c3944','#565161','#565161','#3c3944','#565161','#3c3944']};
-/* Optional sense of progress, kept apart from anything like a finished task. */
-export const STAGES=['','Just an idea','Taking shape','Part of my life'];
+/* How someone feels about a square (s) or a path (f): the pull they feel, not how far along they are. */
+export const FEELINGS=['','Calling me','Reaching','At home'];
 export const GOAL='#cf3420', SHAPES={Square:0,Soft:6,Round:16}, SIZES={Small:.88,Medium:1,Large:1.14};
 export const defaults=()=>({v:1,charts:{},inbox:[],
  horizons:[{id:'h1',name:'This season',color:'#e0532f'},{id:'h2',name:'This year',color:'#d19a00'},{id:'h3',name:'Three to five years',color:'#2a8f86'},{id:'h4',name:'Lifelong',color:'#5b57c9'}],
- prefs:{palette:'Origami',shape:'Soft',size:'Medium',look:'System',linkDefault:true,progress:false,readFirst:true,terms:{g:'Goal',p:'Pillar',a:'Square'}}});
+ prefs:{palette:'Origami',shape:'Soft',size:'Medium',look:'System',linkDefault:true,readFirst:true,terms:{g:'Goal',p:'Pillar',a:'Square'}}});
 
 /* ---------- Example ---------- */
 export function example(){
@@ -65,7 +65,7 @@ export function tidy(list,path){
 /* Before there could be several, w held one path's stages directly. */
 export function tidyPaths(w){
  if(!Array.isArray(w))return[];if(w.length&&!w.some(p=>Array.isArray(p?.s)))w=[{s:w}];
- return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
+ return w.filter(p=>p&&Array.isArray(p.s)).map(p=>{const t=str(p.t,100).replace(/\s+/g,' ').trim();return{...(t?{t}:{}),...([1,2,3].includes(p.f)?{f:p.f}:{}),s:tidy(p.s,true)}}).filter(p=>p.t||p.s.length);
 }
 export function normalise(r){
  if(!r||typeof r!=='object'||r.v!==1||!r.charts||typeof r.charts!=='object')throw Error('Not a chart backup');
@@ -96,7 +96,7 @@ export function normalise(r){
  }
  if(Array.isArray(r.inbox))s.inbox=r.inbox.filter(t=>t&&ID.test(t.id)).map(t=>({id:t.id,t:str(t.t,400)}));
  const q=r.prefs||{},pick=(o,v,d)=>typeof v==='string'&&Object.hasOwn(o,v)?v:d,d=s.prefs;
- s.prefs={palette:pick(PALETTES,q.palette,d.palette),shape:pick(SHAPES,q.shape,d.shape),size:pick(SIZES,q.size,d.size),look:['System','Light','Dark'].includes(q.look)?q.look:'System',linkDefault:q.linkDefault!==false,progress:q.progress===true,readFirst:q.readFirst!==false,
+ s.prefs={palette:pick(PALETTES,q.palette,d.palette),shape:pick(SHAPES,q.shape,d.shape),size:pick(SIZES,q.size,d.size),look:['System','Light','Dark'].includes(q.look)?q.look:'System',linkDefault:q.linkDefault!==false,readFirst:q.readFirst!==false,
   terms:{g:str(q.terms?.g,30)||'Goal',p:str(q.terms?.p,30)||'Pillar',a:str(q.terms?.a,30)||'Square'}};
  return s;
 }
