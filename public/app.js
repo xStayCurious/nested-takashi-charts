@@ -58,9 +58,12 @@ const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do=
 const pips=n=>S.prefs.progress&&n?`<em class="pips" title="${STAGES[n]}">${[1,2,3].map(i=>`<u${i<=n?' class="on"':''}></u>`).join('')}</em>`:'';
 function square(pos){
  const c=ui.chart,k=keyAt(pos),v=cell(c,k),h=S.horizons.find(h=>h.id===v.h),n=chartsAt(c,k).length;
- const cls=['sq',k[0],(v.t||'').length>24&&'long',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
- return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" draggable="${k!=='g'}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':''))}"><span>${esc(v.t||'')}</span>${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${pips(v.s)}</div>`;
+ const cls=['sq',k[0],(v.t||'').length>24&&'long',!v.t&&'empty',/\S{12}/.test(v.t||'')&&'wide',k[0]==='a'&&v.c&&'own',pos===sel?'sel':k===keyAt(sel)&&'twin'].filter(Boolean).join(' ');
+ return`<div class="${cls}" style="${paint(c,k)}" data-pos="${pos}" role="button" tabindex="${pos===sel?0:-1}" draggable="${k!=='g'}" aria-label="${esc(term(k)+': '+(v.t||'empty')+(n?', has its own chart':''))}"><span>${esc(v.t||'')}</span>${ui.view==='one'&&zooms(pos)?inside(c,k):''}${h?`<i style="--h:${h.color}" title="${esc(h.name)}"></i>`:''}${n?NEST:''}${v.n?'<b class="nt" title="Has notes"></b>':''}${pips(v.s)}</div>`;
 }
+/* In the 3×3 view the centre is a way in: tapping one of the eight areas opens its own 3×3. */
+const zooms=pos=>(pos/9|0)===4&&pos!==40&&!!text(ui.chart,keyAt(pos));
+const inside=(c,k)=>`<em class="in" aria-hidden="true">${[0,1,2,3,4,5,6,7,8].map(i=>`<u${i===4||text(c,'a'+k[1]+ringOf(i))?' class="on"':''}></u>`).join('')}</em>`;
 const block=b=>`<div class="block">${[0,1,2,3,4,5,6,7,8].map(i=>square(b*9+i)).join('')}</div>`;
 
 function drawChart(){
@@ -76,7 +79,8 @@ function drawChart(){
  }
  if(ui.view==='full')h+=`<div class="wrap full"><div class="scroll"><div><div class="grid">${[0,1,2,3,4,5,6,7,8].map(block).join('')}</div></div></div></div>`;
  else if(ui.view==='one'){const b=sel/9|0;
-  h+=`<div class="wrap one">${block(b)}</div><div class="map" aria-label="Choose a 3×3">${[0,1,2,3,4,5,6,7,8].map(i=>{const k=i===4?'g':'p'+ringOf(i);return`<button data-do="block" data-v="${i}" aria-pressed="${i===b}" style="${paint(c,k)}">${esc(i===4?'Centre':text(c,k)||term(k)+' '+(ringOf(i)+1))}</button>`}).join('')}</div>`}
+  const near=d=>{const i=(ringOf(b)+d+8)%8,n=text(c,'p'+i)||term('p')+' '+(i+1);return`<button data-do="block" data-v="${RING[i]}" aria-label="${d<0?'Previous':'Next'}: ${esc(n)}">${d<0?'←':'→'}</button>`};
+  h+=`<div class="focus"><div class="wrap one">${block(b)}</div>${b===4?'':`<div class="step">${near(-1)}<button data-do="block" data-v="4">Back to ${esc(nameOf(c))}</button>${near(1)}</div>`}</div>`}
  else if(ui.view==='read')h+=drawRead(c);
  else{const li=(k,cls='')=>{const v=cell(c,k),hz=S.horizons.find(h=>h.id===v.h);return`<button class="li ${cls} ${v.t?'':'empty'} ${keyAt(sel)===k?'sel':''}" style="${paint(c,k)}" data-do="pick" data-k="${k}"><span class="dot"></span><span>${esc(v.t||'Empty '+term(k).toLowerCase())}</span>${hz?`<small>${esc(hz.name)}</small>`:''}${chartsAt(c,k).length?`<span style="width:14px;flex:none">${NEST}</span>`:''}</button>`};
   h+=`<div class="out">${EIGHT.map(i=>`<section>${li('p'+i,'hd')}${EIGHT.map(j=>li('a'+i+j)).join('')}</section>`).join('')}<button data-do="copyout">Copy outline</button></div>`}
@@ -187,6 +191,11 @@ function ask(title,body,buttons){return new Promise(done=>{const d=$('#dlg');if(
 const sheet=on=>document.body.classList.toggle('sheet',on);
 function go(id,pos=40,from=.94){ui.chart=id;ui.page='chart';sel=pos;wantLink=S.prefs.linkDefault;document.body.classList.remove('nav');sheet(false);$('#main').style.setProperty('--from',from);render(true);$('#main').scrollTop=0}
 function select(pos,open=true){sel=pos;$('#main').classList.add('still');wantLink=S.prefs.linkDefault;drawMain();drawPanel();if(open)sheet(true);$(`#main [data-pos="${pos}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'})}
+/* Move the 3×3 view to another 3×3, growing out of the square that was tapped. */
+function look(b){
+ const out=b===4,i=out?sel/9|0:b,s=$('#main').style;sel=out?36+i:b*9+4;if(out&&i===4)sel=40;
+ s.setProperty('--from',out?1.12:.8);s.setProperty('--at',`${i%3*50}% ${(i/3|0)*50}%`);
+ sheet(false);render(true);$(`#main [data-pos="${sel}"]`)?.focus({preventScroll:true})}
 function edit(patch,tag){const c=ui.chart,k=keyAt(sel);mark(tag&&tag+c+k);$('#main').classList.add('still');put(c,k,{...cell(c,k),...patch});save();drawMain();drawTree()}
 /* Reading has no panel to write in, so step out of it first. */
 function toEdit(){if(ui.view==='read'){ui.view=innerWidth<700?'one':'full';render()}}
@@ -208,7 +217,7 @@ const DO={
  page(b){ui.page=b.dataset.v;document.body.classList.remove('nav');sheet(false);render()},
  hz(b){ui.hz=b.dataset.id;ui.page='hz';document.body.classList.remove('nav');sheet(false);render()},
  view(b){ui.view=b.dataset.v;if(ui.view==='read')sheet(false);render()},
- block(b){sel=b.dataset.v*9+4;sheet(false);render()},
+ block(b){look(+b.dataset.v)},
  pick(b){select(posOf(b.dataset.k,true))},
  jump(b){if(ui.view==='read')ui.view=innerWidth<700?'one':'full';go(b.dataset.id,posOf(b.dataset.k,true));sheet(true)},
  async relink(b){const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
@@ -227,13 +236,14 @@ const DO={
  tdel(b){mark();S.inbox=S.inbox.filter(t=>t.id!==b.dataset.id);save();render();toast('Thought removed.',true)},
  t2chart(b){mark();const t=S.inbox.find(t=>t.id===b.dataset.id),x=make(null,'none');x.cells.g={t:t.t};S.inbox=S.inbox.filter(y=>y!==t);save();go(x.id)},
  settings(){settings()},files(){filesDlg()},saving(){savingDlg()},
+ install(){install()},
  closedlg(){$('#dlg').close()},
  flag(b){mark();S.prefs[b.dataset.k]=!S.prefs[b.dataset.k];save();render();settings()},
  pref(b){mark();S.prefs[b.dataset.k]=b.dataset.v;save();render();settings()},
  hadd(){mark();S.horizons.push({id:uid(),name:'New horizon',color:'#7a7484'});save();render();settings()},
  hdel(b){mark();const id=b.dataset.id;S.horizons=S.horizons.filter(h=>h.id!==id);for(const x of all())for(const[k,v]of Object.entries(x.cells))if(v.h===id){delete v.h;if(!Object.keys(v).length)delete x.cells[k]}
   if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
- move(){moving=sel;sheet(false);toast('Now choose a square in the same 3×3 to swap with.')},
+ move(){moving=sel;if(ui.view==='one'&&keyAt(sel)[0]==='p'&&(sel/9|0)!==4)look(4);sheet(false);toast('Now choose a square in the same 3×3 to swap with.')},
  download(){const a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(zip(toFiles().values()));
   a.download=`netacha-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
  add(){bring(false)},replace(){bring(true)},
@@ -356,14 +366,27 @@ function savingDlg(){
   ${folder.available?'<div><h3>A folder on this computer</h3><p>Works with Obsidian, Dropbox, Syncthing or anything else that uses files.</p><p style="margin-top:8px"><button type="button" data-do="connect" data-v="folder">Choose a folder</button></p></div>':''}`}
  <div class="btns" style="justify-content:space-between"><button type="button" class="bare" data-do="forgetall">Clear this browser</button><button type="button" data-do="closedlg">Done</button></div></form>`)}
 
+/* ---------- Home screen ---------- */
+let offer=null;
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e});
+addEventListener('appinstalled',()=>{offer=null;$('#install').hidden=true;toast('Netacha is on your home screen.')});
+async function install(){
+ document.body.classList.remove('nav');
+ if(offer){const o=offer;offer=null;return void await o.prompt()}
+ const ios=/iPhone|iPad/.test(navigator.userAgent);
+ await ask('Add Netacha to your home screen',ios?'In Safari, tap the Share button, then Add to Home Screen.':'Open your browser’s ⋮ menu and choose “Add to Home screen” or “Install app”. You may need to scroll the menu. If it isn’t there, open this page in Chrome itself rather than inside another app.',[['','Got it','main']])}
+
 /* ---------- Events ---------- */
 // Selecting redraws the square, so browsers never fire dblclick on it; time the taps instead.
-let tap={pos:-1,at:0};
+let tap={pos:-1,at:0},zoomed=-1e9;
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-do]');if(b)return void DO[b.dataset.do](b);
  const q=e.target.closest('.sq');if(!q)return;
  const pos=+q.dataset.pos;
  if(moving!==null){const from=moving;moving=null;$('#toast').hidden=true;if(swap(from,pos))return;if(from!==pos)toast('Those two can’t be swapped. Choose squares in the same 3×3.');return void select(pos,false)}
+ if(e.timeStamp-zoomed<400)return; // the second half of a double tap lands on the 3×3 that just opened
+ if(ui.view==='one'&&zooms(pos)){zoomed=e.timeStamp;tap={pos:-1,at:0};return look(pos-36)}
  const twice=tap.pos===pos&&e.timeStamp-tap.at<400;
  tap={pos:twice?-1:pos,at:e.timeStamp};
  if(twice){const o=chartsAt(ui.chart,keyAt(pos));return void(o.length?go(o[0].id):writeHere())}
@@ -431,9 +454,10 @@ $('#side').innerHTML=`<input id="find" type="search" placeholder="Search squares
 <section><h3 style="padding-bottom:8px">Horizons</h3><div id="hz"></div></section>
 <section style="border-top:1px solid var(--line);padding-top:10px">
 <button class="where" data-do="saving"><span class="dot o"></span><span id="saved"></span></button>
-<div class="row"><button class="go" style="padding-left:10px" data-do="files">Files and backup</button></div><div class="row"><button class="go" style="padding-left:10px" data-do="settings">Customise</button></div>
+<div class="row"><button class="go" style="padding-left:10px" data-do="files">Files and backup</button></div><div class="row" id="install"><button class="go" style="padding-left:10px" data-do="install">Add to home screen</button></div><div class="row"><button class="go" style="padding-left:10px" data-do="settings">Customise</button></div>
 <div class="row"><a class="go" style="padding-left:10px" href="about.html">About and privacy</a></div>
 <p class="mute" style="padding:8px 10px">The first chart is an example. Edit it, or delete it and start your own.</p></section>`;
+$('#install').hidden=!!installed();
 hooks.ask=ask;
 readLink();if(link.on)status='busy';
 render();
