@@ -235,7 +235,7 @@ const DO={
   if(ui.hz===id&&ui.page==='hz')ui.page='chart';save();render();settings()},
  move(){moving=sel;sheet(false);toast('Now choose a square in the same 3×3 to swap with.')},
  download(){const a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(zip(toFiles().values()));
-  a.download=`nehacha-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
+  a.download=`netacha-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
  add(){bring(false)},replace(){bring(true)},
  connect(b){return connect(b.dataset.v)},
  reconnect(){return connect(link.kind)},
@@ -347,7 +347,7 @@ function savingDlg(){
  const on=link.on,when=link.last?new Date(link.last).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
  const url=on&&link.kind==='drive'&&drive.folderLink();
  openDlg(`<form data-stay id="where"><h2>Where your charts are saved</h2>
- ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Nehacha” folder of <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
+ ${on?`<p>${link.kind==='drive'?`As Markdown files in the “Netacha” folder of <b>${esc(link.account)}</b>’s Google Drive.`:`As Markdown files in ${esc(place())} on this computer.`} A copy stays in this browser so you can work offline.</p>
   <p class="mute">${esc(said())}${when?'. Last saved '+esc(when):''}</p>`
  :'<p>Only in this browser for now. Connect a place below and every chart is also kept there as a readable Markdown file.</p>'}
  ${problem?`<p role="alert"><b>${esc(problem)}</b></p>`:''}

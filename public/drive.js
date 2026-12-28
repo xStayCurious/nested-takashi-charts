@@ -3,7 +3,7 @@
 import {GOOGLE_CLIENT_ID} from './config.js';
 
 const SCOPE='https://www.googleapis.com/auth/drive.file',API='https://www.googleapis.com/',TOKEN='harada.google';
-const FOLDER='Nehacha',MIME='application/vnd.google-apps.folder';
+const FOLDER='Netacha',MIME='application/vnd.google-apps.folder';
 
 export class NeedsSignIn extends Error{}
 const again=()=>new NeedsSignIn('Sign in to Google again');

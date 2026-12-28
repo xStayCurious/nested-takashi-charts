@@ -1,4 +1,4 @@
-# Putting Nehacha online
+# Putting Netacha online
 
 `public/` is the app: plain files with no build step. `worker/` is one small script that keeps people signed in to Google. There is no database.
 
@@ -7,7 +7,7 @@
 1. Merge this code into `main`, the branch Cloudflare deploys.
 2. In the Cloudflare dashboard, open **Workers & Pages** and select **Create application**.
 3. Select **GitHub**, then this repository.
-4. Name the project `nehacha` (it must match `wrangler.jsonc`). Leave the build command empty and the deploy command as `npx wrangler deploy`.
+4. Name the project `netacha` (it must match `wrangler.jsonc`). Leave the build command empty and the deploy command as `npx wrangler deploy`.
 5. Select **Save and Deploy**. The site appears at a `workers.dev` address.
 6. For your own domain, open the Worker, then **Settings > Domains & Routes > Add > Custom Domain**. Cloudflare creates the DNS record and certificate.
 
@@ -19,12 +19,12 @@ Until this is done the app works fully, but saves only in the browser or a local
 
 1. At <https://console.cloud.google.com>, create a project.
 2. Under **APIs & Services > Library**, enable the **Google Drive API**.
-3. Open **Google Auth Platform** and fill in the basics: app name `Nehacha`, support email, audience **External**.
+3. Open **Google Auth Platform** and fill in the basics: app name `Netacha`, support email, audience **External**.
    Under **Branding**, add the site address as the home page and `/about.html` on the site as the privacy policy.
 4. Under **Data Access**, add the scope `https://www.googleapis.com/auth/drive.file`. Add no others.
 5. Under **Clients**, create an OAuth client of type **Web application**. Under **Authorized redirect URIs** add one for each address the app runs at, exactly like this:
-   - `https://nehacha.example.com/api/google/callback` (your domain)
-   - `https://nehacha.YOUR-ACCOUNT.workers.dev/api/google/callback`
+   - `https://netacha.example.com/api/google/callback` (your domain)
+   - `https://netacha.YOUR-ACCOUNT.workers.dev/api/google/callback`
    - `http://localhost:8787/api/google/callback` for local testing
 6. In Cloudflare, open the Worker, then **Settings > Variables and Secrets**. Add two entries, both of type **Secret** (other types are cleared by the next deploy):
    - `GOOGLE_CLIENT_ID`: the client ID
@@ -40,7 +40,7 @@ To check it, open `/api/google` on your site. It should say `{"ready":true}`.
 2. Copy the block in `deploy/Caddyfile` into `/etc/caddy/Caddyfile`, change the domain, then run `sudo systemctl reload caddy`.
 3. Point a DNS record at the Pi, or use a Cloudflare Tunnel to avoid opening ports.
 
-The Pi serves only the plain files, so Google sign-in there works without the Worker and asks people to reconnect about once an hour. To use it, put the client ID in `public/config.js` and add the site's address, such as `https://nehacha.example.com`, under **Authorized JavaScript origins** for the Google client. It needs HTTPS, so a bare IP address won't work.
+The Pi serves only the plain files, so Google sign-in there works without the Worker and asks people to reconnect about once an hour. To use it, put the client ID in `public/config.js` and add the site's address, such as `https://netacha.example.com`, under **Authorized JavaScript origins** for the Google client. It needs HTTPS, so a bare IP address won't work.
 
 ## Run it locally
 

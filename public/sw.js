@@ -1,5 +1,5 @@
 // Keeps the app usable offline. Online, the newest files always win.
-const CACHE='nehacha-1';
+const CACHE='netacha-1';
 const FILES=['./','index.html','about.html','styles.css','app.js','model.js','markdown.js','sync.js','zip.js','drive.js','folder.js','config.js','manifest.webmanifest','icons/icon-192.png',...[400,500,700,900].map(w=>`fonts/zen-${w}.woff2`)];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));

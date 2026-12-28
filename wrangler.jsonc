@@ -1,5 +1,5 @@
 {
-  "name": "nehacha",
+  "name": "netacha",
   "compatibility_date": "2026-12-01",
   // The app itself is plain files. Only /api/ runs code, to keep people signed in to Google.
   "main": "worker/index.js",
