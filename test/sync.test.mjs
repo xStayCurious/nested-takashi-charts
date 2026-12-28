@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin} from '../public/model.js';
+import {S,setS,example,defaults,normalise,make,put,cell,relink,EIGHT,putInside,roomIn,canEnter,relocate,isFree,chartsAt,keyAt,makeOwn,joinRings,blockChart,tidyGroups,feelingsWithin,eachItem,eachPlace,holders,under,getAt,setAt,nameOf,foldChart,unfold,canUnfold,turnGroup,intoGroup,takeAway,plant,toLoose} from '../public/model.js';
 import {toFiles,parseFile} from '../public/markdown.js';
 import {runSync,reconcile} from '../public/sync.js';
 
@@ -202,6 +202,45 @@ test('random moves never lose or repeat a word',async()=>{
  }
  assert(moved>300,'moved '+moved);
 });
+test('items hold lists, paths, links and charts to any depth',async()=>{
+ setS(example());const x=make(null,'none');x.cells.g={t:'Dune'};
+ const deep={t:'{here}',s:2,c:'#aabbcc',z:'h2',u:['https://a.org/{x}?q=1'],n:'one\n+ List\n  - no',l:[{t:'In',s:[{t:'a -> [[X]]',w:[{t:'P',f:1,s:[{t:'s1'},{t:'s2 {chart: life}',h:1,s:3,n:'n',l:[{s:[{t:'end'}]}]},{t:'s3'}]}]},{t:'b',x:x.id}]},{s:[{t:'c'}]}]};
+ put('life','a00',{t:'Books',u:['https://b.org'],l:[{t:'Read',s:[deep,{t:'after'}]}],w:[{s:[clone(deep),{t:'last',h:1}]}]});S.inbox.push({id:'zz',t:'L',l:[{s:[clone(deep)]}]});
+ const want=clone(normalise(S)),got=load([...toFiles().values()]);assert.deepEqual(got.charts,want.charts);assert.deepEqual(got.inbox,want.inbox);
+ assert.equal(holders().get(x.id).c,'life');assert.equal(holders().get(x.id).path.length,2);assert(under('life').includes(x.id));
+ assert.deepEqual([...feelingsWithin()('life','a00').values()].map(f=>f.n).sort(),[1,1,2,2,3,3]);
+ const io=remote(),A=device(S),B=device(S);await sync(io,A);await sync(io,B);
+ const inner=()=>getAt({c:'life',k:'a00',path:[['l',0,0]]});
+ on(A,()=>setAt({c:'life',k:'a00',path:[['l',0,0],['l',0,1]]},{t:'b',n:'mine',x:x.id}));on(B,()=>setAt({c:'life',k:'a00',path:[['l',0,0]]},{...inner(),l:[...inner().l,{t:'New',s:[{t:'z'}]}]}));
+ for(const d of[A,B,A])await sync(io,d);assert.deepEqual(texts(A.s),texts(B.s));setS(A.s);assert.equal(inner().l[0].s[1].n,'mine');assert.equal(inner().l.length,3);
+});
+test('unsafe links are dropped',()=>{setS(example());put('life','a00',{t:'x',u:['javascript:alert(1)','https://ok.org','data:text/html,x']});assert.deepEqual(normalise(S).charts.life.cells.a00.u,['https://ok.org'])});
+test('things turn into other things and back without losing anything',()=>{
+ const said=()=>{const r=[];for(const x of Object.values(S.charts))for(const[k,v]of Object.entries(x.cells))r.push(v.t);for(const v of S.inbox)r.push(v.t);eachPlace(v=>eachItem(v,i=>r.push(i.t)));return new Set(r.filter(Boolean))};
+ const valid=()=>assert.deepEqual(clone(normalise(S)),clone(S));
+ // a whole nested chart into a list and back
+ setS(example());const all=said(),before=clone(S.charts.japan);let at=foldChart('japan','l');
+ assert.equal(at.k,'a62');let v=cell('life','a62');assert.equal(v.l[0].s.length,5);assert.equal(v.l[0].s[0].l[0].s[0].t,'Slow down');assert.deepEqual(said(),all);valid();
+ let[c,k]=unfold(at,'l',0);assert.equal(k,'p0');assert.deepEqual(S.charts[c].cells,before.cells);assert.deepEqual(S.charts[c].parent,before.parent);assert.equal(cell('life','a62').l,undefined);valid();
+ // a shared 3×3, with a level beneath it
+ setS(example());at=foldChart('health','l');v=cell('life','p0');assert.equal(v.l[0].s.length,8);assert.equal(v.l[0].s[0].l[0].s[0].t,'Dark, cool bedroom');assert.equal(S.charts.health,undefined);assert.equal(cell('life','a00').t,undefined);assert.deepEqual(said(),all);valid();
+ // the whole top chart becomes a loose item, with its charts still charts
+ setS(example());at=foldChart('life','w');assert(at.loose);const L=S.inbox.find(x=>x.id===at.loose);assert.equal(L.w[0].s[0].h,1);assert.equal(L.w[0].s.length,8);assert.equal(L.w[0].s[6].l[0].s[2].x,'japan');assert.deepEqual(said(),all);valid();
+ assert.equal(holders().get('japan').loose,at.loose);
+ [c]=unfold(at,'w',0);assert.equal(nameOf(c),'A life that feels like my own');assert.deepEqual(S.charts.japan.parent,{c,k:'a62'});assert.equal(S.charts.japan.link,'goal');assert.deepEqual(said(),all);valid();
+ // too many
+ setS(example());put('life','a21',{t:'Many',l:[{s:EIGHT.concat(8).map(i=>({t:'i'+i}))}]});assert.deepEqual(canUnfold({c:'life',k:'a21'},'l',0),{n:9,free:8,ok:false});
+ put('life','p7',{t:'Inner life',l:[{s:[{t:'x'}]}]});assert.equal(canUnfold({c:'life',k:'p7'},'l',0).free,0);
+ // an item into a chart of its own, a list into a path, a square into an item
+ setS(example());put('life','a01',{t:'Books',l:[{t:'Read',s:[{t:'Dune',l:[{t:'Parts',s:[{t:'one'},{t:'two'}]}]}]}]});at={c:'life',k:'a01',path:[['l',0,0]]};
+ [c]=unfold(at,'l',0);assert.equal(getAt(at).x,c);assert.equal(nameOf(c),'Dune');assert.equal(cell(c,'p1').t,'two');assert.match(getAt(at).n,/Parts/);valid();
+ assert.equal(turnGroup({c:'life',k:'a01'},'l',0),0);assert.equal(cell('life','a01').w[0].s[0].h,1);
+ const r=intoGroup({c:'life',k:'p6'},{c:'life',k:'a01',f:'w',i:0});assert.equal(r.row,1);const got=getAt({...r,path:[['w',0,1]]});assert.equal(got.t,'Adventure');assert.equal(got.l[0].s[2].x,'japan');valid();
+ const snap=JSON.stringify(S);assert.equal(intoGroup({c:'life',k:'a01'},{c:'life',k:'a01',f:'w',i:0}),null);assert.equal(JSON.stringify(S).replace(',"$":1',''),snap);
+ // an item back to a square, with its chart
+ const it=takeAway({c:'life',k:'a01',path:[['w',0,0]]});plant(it,'life','p6');assert.equal(S.charts[c].parent.k,'p6');assert.equal(S.charts[c].link,'goal');valid();
+ const id=toLoose({c:'life',k:'p6'});assert.equal(S.inbox[0].id,id);assert.equal(holders().get(c).loose,id);valid();
+});
 test('random edits on three devices always converge',async()=>{
  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)&0x7fffffff)%n;
  for(let run=0;run<400;run++){
@@ -210,7 +249,7 @@ test('random edits on three devices always converge',async()=>{
   for(let step=0;step<25;step++){
    const d=D[rnd(3)];setS(d.s);
    const ids=Object.keys(S.charts),id=ids[rnd(ids.length)],k=['g','p'+rnd(3),'a'+rnd(3)+rnd(3)][rnd(3)];
-   switch(rnd(12)){
+   switch(rnd(15)){
     case 9:if(rnd(2)&&S.projects.length)S.projects.splice(rnd(S.projects.length),1);else S.projects.push({id:'p'+d.rec.root+ ++n,name:['Home','Work'][rnd(2)],color:'#445566'});setS(normalise(S));break;
     case 10:{const pj=S.projects[rnd(S.projects.length||1)]?.id,x=S.inbox[rnd(S.inbox.length||1)];if(rnd(2)&&x){if(pj)x.p=pj;x.l=[...(x.l||[]),{t:['','Read'][rnd(2)],s:[{t:'l'+rnd(4)}]}]}else for(const y of Object.values(S.charts))if(!y.parent&&pj)y.p=pj;setS(normalise(S));break}
     case 11:if(S.inbox.length){const x=S.inbox[rnd(S.inbox.length)];if(rnd(2))x.t='re '+rnd(5);else S.inbox=S.inbox.filter(y=>y!==x)}break;
@@ -218,6 +257,13 @@ test('random edits on three devices always converge',async()=>{
      if(rnd(3)&&x.length)x.splice(at,1);else if(rnd(2)&&x[at])x[at].n='n'+n++;else x.splice(at,0,{t:'item'+rnd(5)});
      if(f==='w')x.forEach((i,j)=>{delete i.h;if(j===at)i.h=1});if(ways){if(wi<ways.length)ways[wi].s=x;else ways.push({t:['','A','B'][rnd(3)],s:x})}
      put(id,k,{...v,[f]:ways?tidyGroups(ways,f==='w'):x});break}
+    case 12:case 13:{ // something inside an item, sometimes a chart
+     const v=cell(id,k),f=['l','w'].find(f=>v[f]?.some(g=>g.s.length));if(!f)break;
+     const all=[];eachItem(v,(i,p)=>all.push([i,p]));const[i,p]=all[rnd(all.length)],at={c:id,k,path:p};
+     if(rnd(4)===0){const x=make(null,'none');x.cells.g={t:'in '+n++};setAt(at,{...i,x:x.id})}
+     else setAt(at,rnd(3)?{...i,s:rnd(7),l:[...(i.l||[]),{t:['','A'][rnd(2)],s:[{t:'sub'+rnd(4),n:rnd(2)?'deep '+n:''}]}]}:{...i,u:['https://x.org/'+rnd(3)],c:'#aabbcc',z:'h'+(1+rnd(4))});
+     setS(normalise(S));break}
+    case 14:{const c=[...Object.keys(S.charts)],x=c[rnd(c.length)];if(c.length>2&&rnd(2))foldChart(x,rnd(2)?'l':'w');else{const v=cell(id,k),f=v.l?'l':v.w?'w':'';if(f&&canUnfold({c:id,k},f,0).ok)unfold({c:id,k},f,0)}setS(normalise(S));break}
     case 0:if(k!=='g')make({c:id,k},k[0]==='p'&&rnd(2)?'block':'goal');break;
     case 1:if(ids.length>2)delete S.charts[id];setS(normalise(S));break;
     case 2:if(S.charts[id].parent)await relink(id,['none','goal'][rnd(2)]);break;

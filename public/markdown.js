@@ -1,6 +1,6 @@
 // Charts as Markdown: one file per chart, plus "Settings.md", "Loose thoughts.md" and, once there are any, "Projects.md".
 // docs/markdown-format.md describes the format. Text the reader doesn't recognise becomes notes, never lost.
-import {S,FEELINGS,EIGHT,HEX,ID,KEY,addr,cell,same,nameOf,chartsAt,all,str,filled,tidyGroups} from './model.js';
+import {S,FEELINGS,EIGHT,HEX,ID,KEY,LINK,addr,cell,same,nameOf,chartsAt,all,str,filled,tidyGroups} from './model.js';
 
 export const SETTINGS='@settings',THOUGHTS='@thoughts',PROJECTS='@projects';
 const EMPTY='(empty)';
@@ -38,16 +38,17 @@ export function fileNames(foreign=new Set()){
 
 /* ---------- Writing ---------- */
 const notes=(n,pad)=>n?n.replace(/\r\n?/g,'\n').split('\n').map(l=>pad+'> '+l):[];
-/* A square's list and paths. The + keeps them apart from the squares, which use -. */
-const extras=(v,pad)=>[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
- `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${i.h?' {here}':''}`,...notes(i.n,pad+'    ')])]:[]);
+const itemHorizon=i=>{const h=S.horizons.find(h=>h.id===i.z);return h?` {horizon: ${horizonToken(h)}}`:''};
+/* A square's links, lists and paths, and those of the items in them. The + keeps them apart from the squares, which use -. */
+const extras=(v,pad,names)=>[...(v.u||[]).map(u=>pad+'+ Link: '+u),...[...tidyGroups(v.l).map(p=>['List',p.s,p.t,p.f]),...tidyGroups(v.w,true).map(p=>['Path',p.s,p.t,p.f])].flatMap(([name,list,called,f])=>list.length||called?[pad+'+ '+name+(called||f?': '+(called?enc(called):''):'').trimEnd()+feeling(f),...list.flatMap((i,n)=>[
+ `${pad}  ${name==='Path'?n+1+'.':'-'} ${enc(i.t||'')}${itemHorizon(i)}${feeling(i.s)}${i.c?` {${i.c}}`:''}${i.h?' {here}':''}${i.x?` {chart: ${i.x}}${names[i.x]?` -> [[${names[i.x]}]]`:''}`:''}`,...notes(i.n,pad+'    '),...extras(i,pad+'    ',names)])]:[])];
 const projectOf=x=>{const p=S.projects.find(p=>p.id===x.p);return p&&horizonToken(p,S.projects)};
 function chartText(id,names){
  const x=S.charts[id];
  const line=k=>{const v=cell(id,k),h=S.horizons.find(h=>h.id===v.h),kids=chartsAt(id,k).filter(c=>c.id!==id).sort((a,b)=>a.id<b.id?-1:1); // same order on every device
   return enc(v.t||'')+(h?` {${horizonToken(h)}}`:'')+feeling(v.s)+(v.c?` {${v.c.toLowerCase()}}`:'')+(kids.length?' ->'+kids.map(c=>` [[${names[c.id]}]]`).join(''):'')};
  const live=k=>Object.keys(cell(id,k)).length>0||chartsAt(id,k).some(c=>c.id!==id);
- const under=(k,pad)=>{const v=cell(id,k);return[...notes(v.n,pad),...extras(v,pad)]};
+ const under=(k,pad)=>{const v=cell(id,k);return[...notes(v.n,pad),...extras(v,pad,names)]};
  const last=f=>EIGHT.findLast(f)??-1;
  const o=['---','harada: chart','id: '+id];
  if(x.parent)o.push(`parent: "[[${names[x.parent.c]}]]"`,'parent-id: '+x.parent.c,'square: '+x.parent.k,'link: '+{none:'separate',goal:'centre',block:'3x3'}[x.link]);
@@ -66,13 +67,13 @@ const PREF={palette:'palette',shape:'squares',size:'text-size',look:'appearance'
 function settingsText(){const p=S.prefs;
  return['---','harada: settings',...Object.entries(PREF).map(([k,n])=>`${n}: ${p[k]}`),'link-by-default: '+(p.linkDefault?'yes':'no'),'open-for-reading: '+(p.readFirst?'yes':'no'),'word-centre: '+enc(p.terms.g),'word-pillar: '+enc(p.terms.p),'word-square: '+enc(p.terms.a),'---','','# Settings','','## Horizons','',
   ...S.horizons.map(h=>`- ${enc(h.name)} {id:${h.id}} {${h.color.toLowerCase()}}`)].join('\n')+'\n'}
-const thoughtsText=()=>['---','harada: thoughts','---','','# Loose thoughts','',...S.inbox.filter(filled).flatMap(v=>{const h=S.horizons.find(h=>h.id===v.h),p=projectOf(v);
- return[`- ${enc(v.t||'')}${h?` {${horizonToken(h)}}`:''}${p?` {project: ${p}}`:''}${feeling(v.s)}${v.c?` {${v.c.toLowerCase()}}`:''} {id:${v.id}}`,...notes(v.n,'  '),...extras(v,'  ')]})].join('\n')+'\n';
+const thoughtsText=names=>['---','harada: thoughts','---','','# Loose thoughts','',...S.inbox.filter(filled).flatMap(v=>{const h=S.horizons.find(h=>h.id===v.h),p=projectOf(v);
+ return[`- ${enc(v.t||'')}${h?` {${horizonToken(h)}}`:''}${p?` {project: ${p}}`:''}${feeling(v.s)}${v.c?` {${v.c.toLowerCase()}}`:''} {id:${v.id}}`,...notes(v.n,'  '),...extras(v,'  ',names)]})].join('\n')+'\n';
 const projectsText=()=>['---','harada: projects','---','','# Projects','',...S.projects.map(p=>`- ${enc(p.name)} {id:${p.id}} {${p.color.toLowerCase()}}`)].join('\n')+'\n';
 
 /* Every file for the current state: Map of key -> {name,text}. */
 export function toFiles(foreign){
- const names=fileNames(foreign),m=new Map([[SETTINGS,{name:'Settings.md',text:settingsText()}],[THOUGHTS,{name:'Loose thoughts.md',text:thoughtsText()}]]);
+ const names=fileNames(foreign),m=new Map([[SETTINGS,{name:'Settings.md',text:settingsText()}],[THOUGHTS,{name:'Loose thoughts.md',text:thoughtsText(names)}]]);
  if(S.projects.length)m.set(PROJECTS,{name:'Projects.md',text:projectsText()});
  for(const x of all())m.set(x.id,{name:names[x.id]+'.md',text:chartText(x.id,names)});
  return m;
@@ -107,17 +108,27 @@ function item(raw,loose){
  const x=dec(t);if(x)v.t=x.slice(0,400);
  return v;
 }
-/* Lists, paths and their notes under a line. st.sub is the one being read; get() gives the square they belong to.
-   Returns whether the line was one of them. */
-function nested(l,st,get){let m;
- if(m=/^(\s*)\+ (?:(list)|path)(?::\s*(.*))?\s*$/i.exec(l)){const v=get(),p={t:m[3]||'',s:[]};
-  p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));(m[2]?v.l??=[]:v.w??=[]).push(p);st.sub={list:p.s,path:!m[2],in:m[1].length};return true}
- const sub=st.sub;if(!sub||!l.trim())return false;
- if((m=/^(\s+)(?:[-*]|\d+[.)])\s+(.*)$/.exec(l))&&m[1].length>sub.in){let t=m[2],h=0;if(sub.path)t=t.replace(/(^|\s)\{here\}\s*$/i,()=>(h=1,''));
-  const i={t:dec(t)};if(h)i.h=1;sub.list.push(i);return true}
+/* "Text {feeling: x} {here} {chart: id} -> [[Chart]]" in a list or path. Anything else in braces is just text. */
+function row(raw,path){
+ const i={};let t=raw.replace(/(?:^|\s)\{chart:\s*([a-z0-9]{1,40})\}(?:\s*->\s*\[\[[^\]]*\]\])?\s*$/i,(m,x)=>(i.x=x,''));
+ for(let m;m=/(?:^|\s)\{([^{}\\]+)\}\s*$/.exec(t);t=t.slice(0,m.index)){const f=feelingOf(m[1].trim());
+  const g=m[1].trim(),hz=/^horizon:\s*(.+)$/i.exec(g);
+  if(path&&!i.h&&/^here$/i.test(g))i.h=1;else if(hz&&!i.hz)i.hz=hz[1];else if(HEX.test(g)&&!i.c)i.c=g.toLowerCase();else if(f>0&&!i.s)i.s=f;else break}
+ return{t:dec(t),...i};
+}
+/* Lists and paths under a line, with the notes and further lists of their items. st.on holds the ones being read, outermost first:
+   a line belongs to the innermost one it is indented beyond. get() gives the square. Returns whether the line was one of them. */
+function nested(l,st,get){let m;const on=st.on??=[],ind=/^\s*/.exec(l)[0].length;
+ if(!l.trim())return false;
+ while(on.length&&on.at(-1).in>=ind)on.pop();
+ if((m=/^\s*\+ link:\s*(\S+)\s*$/i.exec(l))&&LINK.test(m[1])){const v=on.at(-1)?.list.at(-1)||get();(v.u??=[]).push(m[1]);return true}
+ if(m=/^\s*\+ (?:(list)|path)(?::\s*(.*))?\s*$/i.exec(l)){const v=on.at(-1)?.list.at(-1)||get(),p={t:m[2]||'',s:[]};
+  p.t=dec(p.t.replace(/(?:^|\s)\{([^{}\\]+)\}\s*$/,(all,g)=>(p.f=feelingOf(g))?'':all));(m[1]?v.l??=[]:v.w??=[]).push(p);on.push({list:p.s,path:!m[1],in:ind});return true}
+ const sub=on.at(-1);if(!sub)return false;
+ if(m=/^\s+(?:[-*]|\d+[.)])\s+(.*)$/.exec(l)){sub.list.push(row(m[1],sub.path));return true}
  const i=sub.list.at(-1);
- if(i&&(m=/^(\s*)> ?(.*)$/.exec(l))&&m[1].length>sub.in){i.n=i.n===undefined?m[2]:i.n+'\n'+m[2];return true}
- st.sub=null;return false;
+ if(i&&(m=/^\s*> ?(.*)$/.exec(l))){i.n=i.n===undefined?m[1]:i.n+'\n'+m[1];return true}
+ st.on=[];return false;
 }
 const addNote=(v,l)=>{v.n=v.n===undefined?l:v.n+'\n'+l};
 function finish(v){

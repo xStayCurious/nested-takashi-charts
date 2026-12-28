@@ -38,11 +38,29 @@ link: 3x3
 | `> Text` | Notes for the line above |
 | `+ List: Name` | Starts a list for the line above. A square can have several; the name is optional. Its items follow, indented |
 | `+ Path: Name` | Starts a path for the line above. A square can have several; the name is optional. `{here}` marks the current stage |
+| `+ Link: https://…` | A web address for the line above. Only `http` and `https` are kept |
 | `{Name}` | Horizon. An unknown name creates a new one |
 | `{#2e7d3e}` | Colour |
 | `{feeling: reaching}` | How you feel about a square or path: `curious`, `calling me`, `reaching`, `at home`, `needs care` or `resting`. The older `{stage: …}` is still read |
 | `-> [[File]]` | The chart opened from this square. Written for reading; the nested file's own details decide |
 | `(empty)` | A blank square that holds its place. Blanks at the end are left out |
+
+## Lists inside lists
+
+Every item in a list or path can hold what a square can: notes, links, and lists and paths of its own, to any depth. Indent them under the item:
+
+```markdown
+- Fantasy
+  + List: To read
+    - Dune {horizon: This year} {feeling: calling me} {chart: k3j4x} -> [[Dune]]
+      > Ask Omar for his copy.
+      + Link: https://example.com/dune
+      + Path: Parts
+        1. Part one {here}
+        2. Part two
+```
+
+An item names its horizon as `{horizon: Name}`. `{chart: …}` is the `id` of the chart the item opens into; the `[[link]]` after it is only for reading. Any other words in braces are part of the item's text.
 
 ## Details at the top
 
@@ -75,4 +93,4 @@ link: 3x3
 
 ## How changes are merged
 
-Lists and paths are merged line by line: additions from both sides stay, and a line removed on one side goes unless the other changed its note. Each file is compared with the version both sides last agreed on. Edits to different squares are combined. If one square was changed in two places, this device's text stays and the other is added to its notes as "Other version". Deleting a chart loses to an edit made elsewhere at the same time.
+Lists and paths are merged line by line, at every depth: additions from both sides stay, and a line removed on one side goes unless the other changed what it holds. Each file is compared with the version both sides last agreed on. Edits to different squares are combined. If one square was changed in two places, this device's text stays and the other is added to its notes as "Other version". Deleting a chart loses to an edit made elsewhere at the same time.
