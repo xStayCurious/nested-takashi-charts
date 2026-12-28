@@ -17,17 +17,18 @@ try{
  if(raw){try{setS(normalise(JSON.parse(raw)))}catch{store.save(DATA+'.unreadable',raw);notice='Saved data could not be read. A copy was kept in this browser.'}}
 }catch{saveOk=false}
 if(!S)setS(example());
-let ui={chart:'',view:innerWidth<700?'one':'full',page:'chart',folded:[],hz:''};
+let ui={chart:'',view:innerWidth<700?'one':'full',page:'chart',folded:[],hz:'',words:false};
 try{const u=JSON.parse(store.load(VIEW)||'{}');
  if(typeof u.chart==='string')ui.chart=u.chart;
  if(['full','one','out','read'].includes(u.view))ui.view=u.view;
  // Back after a break: open for reading, if that's how they like it.
  if(u.seen&&Date.now()-u.seen>30*60000&&S.prefs.readFirst&&!isExample())ui.view='read';
+ ui.words=u.words===true;
  if(Array.isArray(u.folded))ui.folded=u.folded}catch{}
 let sel=40,wantLink=S.prefs.linkDefault,query='';
 const keep=()=>{try{store.save(DATA,JSON.stringify(S));saveOk=true}catch{saveOk=false}};
 const save=()=>{keep();soon()};
-const saveUi=()=>{try{store.save(VIEW,JSON.stringify({chart:ui.chart,view:ui.view,folded:ui.folded,seen:Date.now()}))}catch{}};
+const saveUi=()=>{try{store.save(VIEW,JSON.stringify({chart:ui.chart,view:ui.view,folded:ui.folded,words:ui.words,seen:Date.now()}))}catch{}};
 addEventListener('storage',e=>{if(e.key===DATA&&e.newValue)try{setS(normalise(JSON.parse(e.newValue)));refresh()}catch{}});
 
 /* ---------- Undo ---------- */
@@ -53,7 +54,18 @@ const colour=(c,k)=>cell(c,k).c||(k==='g'?GOAL:k[0]==='p'?PALETTES[S.prefs.palet
 const paint=(c,k)=>{const h=colour(c,k);return`--c:${h};--t:${inkOn(h)}`};
 const NEST='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1"/><path d="M4.3 1v10M7.7 1v10M1 4.3h10M1 7.7h10" stroke-width=".9"/></svg>';
 const term=k=>S.prefs.terms[k[0]];
-const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do="${act}" data-v="${v}" aria-pressed="${v===on}">${l}</button>`).join('')}</div>`;
+const svg=d=>`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+/* Nine small squares, with the ones shared with the parent filled in. */
+const nine=full=>svg([0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${3+i%3*6.6}" y="${3+(i/3|0)*6.6}" width="4.8" height="4.8" rx="1" stroke-width="1.3" ${full(i)?'fill="currentColor"':'opacity=".6"'}/>`).join(''));
+const ICONS={full:svg('<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>'),
+ one:svg('<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor"/>'),
+ out:svg('<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+ read:svg('<path d="M12 6.5C10 5 7 4.5 3 4.5v13.500c4 0 7 .5 9 2 2-1.500 5-2 9-2V4.500c-4 0-7 .5-9 2zM12 6.500V20"/>'),
+ none:nine(()=>false),goal:nine(i=>i===4),block:nine(()=>true),
+ link:svg('<path d="M10 13.500a4.500 4.500 0 0 0 6.600.4l3-3a4.500 4.500 0 0 0-6.400-6.400l-1.300 1.300M14 10.500a4.500 4.500 0 0 0-6.600-.4l-3 3a4.500 4.500 0 0 0 6.400 6.400l1.300-1.300"/>')};
+const seg=(act,opts,on)=>`<div class="seg">${opts.map(([v,l])=>`<button data-do="${act}" data-v="${v}" aria-pressed="${v===on}"${ICONS[v]&&!ui.words?` class="pic" aria-label="${l}" title="${l}">${ICONS[v]}`:`>${l}`}</button>`).join('')}</div>`;
+const shares=x=>{const from=text(x.parent.c,x.parent.k)||'an empty square';
+ return{none:`Separate from “${from}”. Edits stay here.`,goal:`The centre square is shared with “${from}”.`,block:`The centre 3×3 is shared with “${from}” in the parent. Edit either one.`}[x.link]};
 
 const pips=n=>S.prefs.progress&&n?`<em class="pips" title="${STAGES[n]}">${[1,2,3].map(i=>`<u${i<=n?' class="on"':''}></u>`).join('')}</em>`:'';
 function square(pos){
@@ -71,11 +83,10 @@ function drawChart(){
  for(let p=x;p.parent;){p=S.charts[p.parent.c];trail.unshift(p.id)}
  let h=`<div class="top"><button id="menu" data-do="nav">Charts</button>${me()}<nav class="crumbs" aria-label="Parent charts">${trail.map(id=>`<button data-do="go" data-id="${id}">${esc(nameOf(id))}</button>/`).join('')}</nav>
  <button class="bare" data-do="undo" ${past.length?'':'disabled'}>Undo</button><button class="bare" data-do="redo" ${future.length?'':'disabled'}>Redo</button>${chip()}</div>
- <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}</div>`;
+ <div class="head"><div><h1>${esc(nameOf(c))}</h1></div>${seg('view',[['full','Full chart'],['one','One 3×3'],['out','Outline'],['read','Read']],ui.view)}
+ <button id="words" role="switch" aria-checked="${!ui.words}" data-do="words" aria-label="Show icons instead of words" title="Words or icons"><span>abc</span><u></u>${ICONS.full}</button></div>`;
  if(x.parent){
-  const from=text(x.parent.c,x.parent.k)||'an empty square';
-  const say={none:`Separate from “${esc(from)}”. Edits stay here.`,goal:`The centre square is shared with “${esc(from)}”.`,block:`The centre 3×3 is shared with “${esc(from)}” in the parent. Edit either one.`}[x.link];
-  h+=`<div class="link"><span>${say}</span>${seg('relink',[['none','Separate'],['goal','Link centre'],['block','Link 3×3']],x.link)}</div>`;
+  h+=`<div class="link ${ui.words?'':'pics'}">${ui.words?`<span>${esc(shares(x))}</span>`:`<span title="${esc(shares(x))}">${ICONS.link}</span>`}${seg('relink',[['none','Separate'],['goal','Link centre'],['block','Link 3×3']],x.link)}</div>`;
  }
  if(ui.view==='full')h+=`<div class="wrap full"><div class="scroll"><div><div class="grid">${[0,1,2,3,4,5,6,7,8].map(block).join('')}</div></div></div></div>`;
  else if(ui.view==='one'){const b=sel/9|0;
@@ -220,12 +231,13 @@ const DO={
  fold(b){const i=b.dataset.id;ui.folded=ui.folded.includes(i)?ui.folded.filter(x=>x!==i):[...ui.folded,i];drawTree();saveUi()},
  page(b){ui.page=b.dataset.v;document.body.classList.remove('nav');sheet(false);render()},
  hz(b){ui.hz=b.dataset.id;ui.page='hz';document.body.classList.remove('nav');sheet(false);render()},
+ words(){ui.words=!ui.words;render();$('#words').focus({preventScroll:true})},
  view(b){ui.view=b.dataset.v;if(ui.view==='read')sheet(false);render()},
  block(b){look(+b.dataset.v)},
  pick(b){select(posOf(b.dataset.k,true))},
  jump(b){if(ui.view==='read')ui.view=innerWidth<700?'one':'full';go(b.dataset.id,posOf(b.dataset.k,true));sheet(true)},
  async relink(b){const id=ui.chart,j=S.charts[id].parent.k,m=b.dataset.v,r=await attempt(()=>relink(id,m));
-  if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else render()},
+  if(r&&r!==id){go(r,posOf('p'+j[2],true));toast('The parent’s 3×3 is now the centre. Your squares moved into the 3×3 selected here.',true)}else{render();if(r&&!ui.words)toast(shares(S.charts[id]))}},
  drill(b){return drill(b.dataset.v)},
  async zoom(){const k=keyAt(sel),r=await blockChart(ui.chart,+k[1]);if(r)go(r,posOf('p'+k[2],true))},
  colour(b){edit({c:b.dataset.v});drawPanel()},
